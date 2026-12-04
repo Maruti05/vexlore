@@ -1,0 +1,136 @@
+//! User settings stored as TOML in `%APPDATA%\Vexlore\settings.toml`.
+//!
+//! A missing or corrupt file never stops the app: it logs a warning and uses
+//! defaults. Saves write to a temporary file first, then rename it into place,
+//! so a crash mid-write cannot leave a half-written settings file.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use vexlore_core::SortSpec;
+
+/// Light, dark, or follow the Windows colour mode (the default).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemeMode {
+    /// The next mode in the toolbar cycle: system, light, dark, system.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            Self::System => Self::Light,
+            Self::Light => Self::Dark,
+            Self::Dark => Self::System,
+        }
+    }
+}
+
+/// Widths in logical pixels of the fixed columns. The filler column takes the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ColumnWidths {
+    pub name: f32,
+    pub modified: f32,
+    pub kind: f32,
+    pub size: f32,
+}
+
+impl Default for ColumnWidths {
+    fn default() -> Self {
+        Self { name: 420., modified: 170., kind: 130., size: 96. }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub show_hidden: bool,
+    pub sort: SortSpec,
+    pub theme: ThemeMode,
+    pub columns: ColumnWidths,
+    pub sidebar_collapsed: bool,
+}
+
+#[must_use]
+pub fn path() -> PathBuf {
+    dirs::config_dir().unwrap_or_else(std::env::temp_dir).join("Vexlore").join("settings.toml")
+}
+
+#[must_use]
+pub fn load() -> Settings {
+    load_from(&path())
+}
+
+#[must_use]
+pub fn load_from(path: &Path) -> Settings {
+    match fs::read_to_string(path) {
+        Ok(text) => match toml::from_str(&text) {
+            Ok(settings) => settings,
+            Err(err) => {
+                tracing::warn!(error = %err, "settings file is invalid; using defaults");
+                Settings::default()
+            }
+        },
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Settings::default(),
+        Err(err) => {
+            tracing::warn!(error = %err, "could not read settings; using defaults");
+            Settings::default()
+        }
+    }
+}
+
+pub fn save(settings: &Settings) -> io::Result<()> {
+    save_to(settings, &path())
+}
+
+pub fn save_to(settings: &Settings, path: &Path) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let text = toml::to_string_pretty(settings).map_err(io::Error::other)?;
+    let temp = path.with_extension("toml.tmp");
+    fs::write(&temp, text)?;
+    fs::rename(&temp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn round_trips_through_disk() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("settings.toml");
+        let settings = Settings {
+            show_hidden: true,
+            theme: ThemeMode::Dark,
+            sidebar_collapsed: true,
+            ..Settings::default()
+        };
+        save_to(&settings, &file).expect("save");
+        assert_eq!(load_from(&file), settings);
+    }
+
+    #[test]
+    fn corrupt_file_falls_back_to_defaults() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("settings.toml");
+        fs::write(&file, "show_hidden = [[[").expect("write");
+        assert_eq!(load_from(&file), Settings::default());
+    }
+
+    #[test]
+    fn theme_mode_cycles() {
+        assert_eq!(ThemeMode::System.next(), ThemeMode::Light);
+        assert_eq!(ThemeMode::Light.next(), ThemeMode::Dark);
+        assert_eq!(ThemeMode::Dark.next(), ThemeMode::System);
+    }
+}

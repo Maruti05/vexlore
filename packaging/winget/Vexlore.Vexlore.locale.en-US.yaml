@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: YourPublisher.Vexlore
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: Vexlore contributors
+PublisherUrl: https://github.com/your-org/vexlore
+PublisherSupportUrl: https://github.com/your-org/vexlore/issues
+PackageName: Vexlore
+PackageUrl: https://github.com/your-org/vexlore
+License: MIT
+LicenseUrl: https://github.com/your-org/vexlore/blob/main/LICENSE
+ShortDescription: A fast, search-first, GPU-accelerated file explorer for Windows.
+Description: >-
+  Vexlore is a file explorer built in Rust on the GPU-accelerated GPUI framework.
+  Search-as-you-type with query operators (ext:, size:, -exclude), keyboard-first
+  navigation, safe deletes to the Recycle Bin and Windows-native behaviour.
+Tags:
+  - file-explorer
+  - file-manager
+  - search
+  - rust
+  - windows
+ReleaseNotesUrl: https://github.com/your-org/vexlore/releases
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0

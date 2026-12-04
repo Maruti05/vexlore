@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/core",
+    "crates/fs",
+    "crates/search",
+    "crates/app",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+authors = ["Vexlore contributors"]
+repository = "https://github.com/your-org/vexlore"
+
+[workspace.dependencies]
+# Internal crates
+vexlore-core = { path = "crates/core" }
+vexlore-fs = { path = "crates/fs" }
+vexlore-search = { path = "crates/search" }
+
+# UI framework (Zed's GPU-accelerated UI). Pinned exactly; see docs/adr/0001-gpui-ui-framework.md.
+# The "windows-manifest" feature is disabled because crates/app/assets/app.manifest
+# is the single application manifest (GPUI's would be a duplicate resource at link time).
+gpui = { version = "=0.2.2", default-features = false, features = ["font-kit", "wayland", "x11"] }
+
+# Utilities
+anyhow = "1"
+thiserror = "2"
+dirs = "6"
+walkdir = "2"
+trash = "5"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+rfd = "0.15"
+
+# Logging and diagnostics
+tracing = "0.1"
+# Only the plain fmt layer: the env-filter feature pulls in the regex engine (size).
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+tracing-appender = "0.2"
+
+# Tests
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+too_many_lines = "allow"
+
+[profile.release]
+opt-level = 3
+# Whole-program optimisation across all crates, one codegen unit: smaller and faster.
+lto = "fat"
+codegen-units = 1
+# Unwinding (not abort) keeps one failing task from killing the whole app.
+panic = "unwind"
+# Ship without debug info or symbols in the exe (size). Keep target\release\vexlore.pdb
+# on your machine if you want symbolicated crash reports.
+debug = false
+strip = "debuginfo"
+incremental = false
+
+# Release profile for the smallest shipped binary. Use: cargo build --profile dist -p vexlore
+[profile.dist]
+inherits = "release"
+strip = "symbols"
+
+[profile.dev.package."*"]
+opt-level = 2

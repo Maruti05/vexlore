@@ -1,0 +1,22 @@
+[package]
+name = "vexlore-fs"
+description = "Filesystem adapter for Vexlore: directory listing, drives, quick access, file operations and shell integration."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+vexlore-core.workspace = true
+dirs.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+trash.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

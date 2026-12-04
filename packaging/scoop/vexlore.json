@@ -1,0 +1,22 @@
+{
+  "version": "0.1.0",
+  "description": "A fast, search-first, GPU-accelerated file explorer for Windows.",
+  "homepage": "https://github.com/your-org/vexlore",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/your-org/vexlore/releases/download/v0.1.0/Vexlore-0.1.0-x64-portable.zip",
+      "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "bin": "vexlore.exe",
+  "shortcuts": [["vexlore.exe", "Vexlore"]],
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/your-org/vexlore/releases/download/v$version/Vexlore-$version-x64-portable.zip"
+      }
+    }
+  }
+}

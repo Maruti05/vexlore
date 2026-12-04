@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest for the Microsoft Store (and for sideloading a signed package).
+
+  TODO before submitting to the Store (see docs/PUBLISHING.md):
+  1. Reserve the app name in Partner Center and copy its values from
+     "Product management > Product identity": Package/Identity/Name,
+     Package/Identity/Publisher and Package/Properties/PublisherDisplayName.
+     Replace the REPLACE-* placeholders below.
+  2. Version must be four parts (Major.Minor.Build.Revision). build-msix.ps1 sets it
+     from the release tag, so you normally do not edit it by hand.
+  3. Keep runFullTrust: it is a restricted capability that the Store approves for
+     desktop (Win32) apps. Describe why in the certification notes.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <Identity
+    Name="REPLACE-PACKAGE-IDENTITY-NAME"
+    Publisher="REPLACE-PUBLISHER-CN"
+    Version="0.1.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Vexlore</DisplayName>
+    <PublisherDisplayName>REPLACE-PUBLISHER-DISPLAY-NAME</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Vexlore is a fast, search-first file explorer for Windows, written in Rust and rendered on the GPU.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Vexlore" Executable="vexlore.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Vexlore"
+        Description="Search-first file explorer for Windows"
+        BackgroundColor="#17191E"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

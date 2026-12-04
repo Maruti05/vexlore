@@ -1,0 +1,7 @@
+# Pinned toolchain so local builds, CI and release builds use the same compiler.
+# Bump deliberately, in its own commit, after running the full CI.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
+targets = ["x86_64-pc-windows-msvc"]

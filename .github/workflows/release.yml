@@ -1,0 +1,53 @@
+name: Release
+
+# Runs when a version tag such as v0.1.0 is pushed.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release -p vexlore
+
+      - name: Install WiX
+        run: dotnet tool install --global wix --version 5.0.2
+
+      - name: Build MSI installer
+        shell: pwsh
+        run: ./packaging/wix/build-msi.ps1 -Version ("${{ github.ref_name }}".TrimStart('v'))
+
+      - name: Build portable ZIP
+        shell: pwsh
+        run: ./scripts/package-portable.ps1 -Version ("${{ github.ref_name }}".TrimStart('v'))
+
+      # Code signing runs only when the repository secrets are configured.
+      - name: Sign binaries (optional)
+        if: ${{ secrets.SIGNING_PFX_BASE64 != '' }}
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        shell: pwsh
+        run: ./scripts/sign.ps1 -PfxBase64 $env:SIGNING_PFX_BASE64 -PfxPassword $env:SIGNING_PFX_PASSWORD
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.msi
+            dist/*.zip
+          generate_release_notes: true

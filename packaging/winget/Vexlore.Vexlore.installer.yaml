@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+# winget manifest for https://github.com/microsoft/winget-pkgs
+# TODO: replace YourPublisher with your winget publisher name (lowercase id),
+#       set PackageVersion and the ZIP URL/hash for each release.
+#       Validate with: winget validate --manifest <folder>
+PackageIdentifier: YourPublisher.Vexlore
+PackageVersion: 0.1.0
+InstallerLocale: en-US
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: vexlore.exe
+    PortableCommandAlias: vexlore
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/your-org/vexlore/releases/download/v0.1.0/Vexlore-0.1.0-x64-portable.zip
+    InstallerSha256: 0000000000000000000000000000000000000000000000000000000000000000
+ManifestType: installer
+ManifestVersion: 1.6.0

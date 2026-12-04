@@ -1,0 +1,41 @@
+# Build output. The project's build scripts place it in the target directory;
+# on Windows you can also set CARGO_TARGET_DIR to a folder outside the repo
+# to avoid antivirus file locks (see docs/SETUP.md).
+/target/
+**/*.rs.bk
+
+# Packaging output
+/dist/
+*.msix
+*.msi
+*.msixbundle
+*.zip
+*.pdb
+
+# Certificates and secrets: never commit these
+*.pfx
+*.p12
+*.cer
+*.pem
+*.key
+.env
+.env.*
+
+# Local editor and OS files
+.vscode/
+.idea/
+.vs/
+*.user
+*.suo
+*.swp
+*.bak
+*.orig
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local settings and logs created while testing
+settings.toml
+logs/
+crashes/
