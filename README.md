@@ -94,4 +94,4 @@ MIT. See [LICENSE](LICENSE). Third-party licences are checked with `cargo deny`.
 
 File-type logos under `crates/app/assets/icons/brand/` come from
 [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)
-and are used under its MIT licence; the notice is kept beside the icons.
+and are used under its MIT licence; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

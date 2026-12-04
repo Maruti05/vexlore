@@ -15,6 +15,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $exe = Join-Path $root "target\release\vexlore.exe"
 $icon = Join-Path $root "crates\app\assets\icon.ico"
+$license = Join-Path $root "LICENSE"
+$notice = Join-Path $root "THIRD_PARTY_NOTICES.md"
 $dist = Join-Path $root "dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 
@@ -29,6 +31,8 @@ wix build (Join-Path $PSScriptRoot "main.wxs") `
     -d "Version=$msiVersion" `
     -d "ExePath=$exe" `
     -d "IconPath=$icon" `
+    -d "LicensePath=$license" `
+    -d "NoticePath=$notice" `
     -o $output
 if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
 

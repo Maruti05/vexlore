@@ -48,8 +48,9 @@ Use the **View** menu, or the shortcuts, to change how files are shown:
 
 Your choice is remembered for next time. Files show the official logo of their language,
 framework or format, in full colour: Python, Rust, Java, Dart/Flutter, TypeScript, React,
-Go, C/C++, HTML, Markdown, PDF, Office documents, images, audio, video, archives and many
-more. Types without a bundled logo fall back to a coloured abbreviation badge.
+Go, C/C++, HTML, Markdown, PDF, Office documents, images, audio, video, archives, and build
+files such as `Cargo.toml`, `pom.xml`, `build.gradle`, `go.mod`, `Gemfile` and `Dockerfile`.
+Types without a bundled logo fall back to a coloured abbreviation badge.
 
 ## Sorting and grouping
 

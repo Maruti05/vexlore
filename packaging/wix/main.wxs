@@ -28,6 +28,8 @@
       <Directory Id="INSTALLFOLDER" Name="Vexlore">
         <Component Id="MainExecutable" Guid="*">
           <File Id="VexloreExe" Source="$(var.ExePath)" KeyPath="yes" />
+          <File Id="LicenseFile" Source="$(var.LicensePath)" />
+          <File Id="ThirdPartyNotices" Source="$(var.NoticePath)" />
           <Shortcut
             Id="StartMenuShortcut"
             Directory="VexloreProgramMenu"

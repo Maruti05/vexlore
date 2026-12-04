@@ -31,6 +31,8 @@ $signtool = Join-Path $sdkBin.FullName "x64\signtool.exe"
 Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path (Join-Path $staging "Assets") | Out-Null
 Copy-Item $exe $staging
+Copy-Item (Join-Path $root "LICENSE") $staging
+Copy-Item (Join-Path $root "THIRD_PARTY_NOTICES.md") $staging
 Copy-Item (Join-Path $PSScriptRoot "Assets\*") (Join-Path $staging "Assets")
 
 # Stamp the release version into the manifest. MSIX needs four numeric parts.

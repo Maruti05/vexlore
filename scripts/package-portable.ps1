@@ -18,6 +18,7 @@ Remove-Item $staging -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $staging | Out-Null
 Copy-Item $exe $staging
 Copy-Item (Join-Path $root "LICENSE") $staging
+Copy-Item (Join-Path $root "THIRD_PARTY_NOTICES.md") $staging
 Copy-Item (Join-Path $root "README.md") $staging
 
 $zip = Join-Path $dist "Vexlore-$Version-x64-portable.zip"

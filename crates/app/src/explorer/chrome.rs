@@ -752,7 +752,7 @@ impl Explorer {
                                     "Delete",
                                     true,
                                     cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.confirm_delete(cx);
+                                        this.apply_delete(cx);
                                     }),
                                 )),
                         ),

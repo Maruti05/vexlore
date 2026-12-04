@@ -51,7 +51,9 @@ says so, and the back button still works.
    and returns the rest of the folder.
 4. **Stale results are dropped.** A slow listing for a folder the user has left cannot
    overwrite the current view (generation check).
-5. **Deletes are recoverable.** Files go to the Recycle Bin via the `trash` crate.
+5. **Deletes are recoverable.** Files go to the Recycle Bin via the `trash` crate. The crate is
+   built with `coinit_multithreaded` because GPUI's worker threads may already use an MTA;
+   the default STA setting makes `CoInitializeEx` panic with `RPC_E_CHANGED_MODE`.
 6. **Settings never block startup.** A corrupt `settings.toml` logs a warning and uses defaults.
    Saves are atomic (write a temp file, then rename).
 7. **Search is contained.** The worker runs in `catch_unwind`. A panic becomes
@@ -66,6 +68,8 @@ says so, and the back button still works.
   is what makes that possible.
 - Panics on the UI thread are logged and reported the same way. GPUI decides how far a
   UI-thread panic can propagate, so treat any crash report as a bug to fix.
+- A panic inside a `thread_local!` initializer cannot unwind and aborts the process. The
+  Recycle Bin crate used to do exactly that on the wrong COM apartment; configuration matters.
 - Do not use `unwrap()` on runtime data. Use `let ... else` or `match`.
 
 ## Startup failures

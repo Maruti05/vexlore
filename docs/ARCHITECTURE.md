@@ -27,7 +27,7 @@ the UI depends on the adapters and the core, and the core depends on nothing pro
 │ crates/core  (pure domain, no I/O, no UI)                                          │
 │  entry (Entry, EntryKind) · sort (SortSpec, natural_cmp) · query (Query parser)    │
 │  name (Windows name rules) · filetype (logos/badges) · group (group-by)            │
-│  error (UserError, describe_io_error) · format (sizes)                            │
+│  error (UserError, describe_io_error) · format (sizes)                             │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

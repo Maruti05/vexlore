@@ -188,12 +188,12 @@ impl Explorer {
     fn watch_devices(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(DEVICE_POLL).await;
                 let drives =
                     cx.background_executor().spawn(async { vexlore_fs::list_drives() }).await;
                 if this.update(cx, |this, cx| this.sync_drives(drives, cx)).is_err() {
                     break;
                 }
+                cx.background_executor().timer(DEVICE_POLL).await;
             }
         })
         .detach();
@@ -202,6 +202,12 @@ impl Explorer {
     /// Applies a drive rescan. Only a real connect/disconnect changes anything,
     /// so idle polls cost nothing and never disturb the current selection.
     fn sync_drives(&mut self, drives: Vec<Entry>, cx: &mut Context<Self>) {
+        // Before the first listing lands, `drives` is still empty. Let that
+        // listing seed it, so the startup poll cannot race with it and churn
+        // the view.
+        if self.drives.is_empty() && self.state.loading {
+            return;
+        }
         let same = self.drives.len() == drives.len()
             && self.drives.iter().zip(&drives).all(|(old, new)| old.path == new.path);
         if same {
@@ -818,7 +824,7 @@ impl Explorer {
         }
     }
 
-    fn confirm_delete(&mut self, cx: &mut Context<Self>) {
+    fn apply_delete(&mut self, cx: &mut Context<Self>) {
         let Some(paths) = self.confirm_delete.take() else {
             return;
         };
@@ -974,7 +980,7 @@ impl Explorer {
         if self.confirm_delete.is_some() {
             match key {
                 "escape" => self.cancel_delete(cx),
-                "enter" => self.confirm_delete(cx),
+                "enter" => self.apply_delete(cx),
                 _ => {}
             }
             return;

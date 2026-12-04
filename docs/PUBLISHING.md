@@ -114,7 +114,8 @@ Before publishing:
 ./scripts/package-portable.ps1 -Version 0.1.0
 ```
 
-The ZIP contains `vexlore.exe`, `LICENSE` and `README.md`. Settings still go to `%APPDATA%`.
+The ZIP contains `vexlore.exe`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and `README.md`. Settings
+still go to `%APPDATA%`.
 A "portable mode" (settings beside the exe) is on the roadmap (PRD PF-12).
 
 ## winget

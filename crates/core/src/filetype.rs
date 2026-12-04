@@ -128,6 +128,28 @@ fn special_brand(lower: &str) -> Option<&'static str> {
     if lower == "cargo.toml" || lower == "cargo.lock" {
         return Some("brand/rust");
     }
+    if lower == "pom.xml" {
+        return Some("brand/maven");
+    }
+    if lower.starts_with("build.gradle")
+        || lower == "gradlew"
+        || lower == "gradlew.bat"
+        || lower == "settings.gradle"
+    {
+        return Some("brand/gradle");
+    }
+    if lower.starts_with("pubspec.") {
+        return Some("brand/dart");
+    }
+    if lower == "go.mod" || lower == "go.sum" {
+        return Some("brand/go");
+    }
+    if lower == "gemfile" || lower == "gemfile.lock" {
+        return Some("brand/ruby");
+    }
+    if lower == "requirements.txt" || lower == "pyproject.toml" || lower == "pipfile" {
+        return Some("brand/python");
+    }
     if lower == "package.json" || lower == "package-lock.json" || lower == ".npmrc" {
         return Some("brand/npm");
     }
@@ -282,5 +304,29 @@ mod tests {
         assert_eq!(brand_icon(&file("README.md")), Some("brand/readme"));
         assert_eq!(brand_icon(&file("Cargo.toml")), Some("brand/rust"));
         assert_eq!(brand_icon(&file("package.json")), Some("brand/npm"));
+    }
+
+    #[test]
+    fn build_files_get_their_tool_logos() {
+        use crate::EntryKind;
+        use std::path::PathBuf;
+        let file = |name: &str| Entry {
+            name: name.to_owned(),
+            path: PathBuf::from(name),
+            kind: EntryKind::File,
+            size: 0,
+            modified: None,
+            hidden: false,
+        };
+        assert_eq!(brand_icon(&file("pom.xml")), Some("brand/maven"));
+        assert_eq!(brand_icon(&file("build.gradle")), Some("brand/gradle"));
+        assert_eq!(brand_icon(&file("build.gradle.kts")), Some("brand/gradle"));
+        assert_eq!(brand_icon(&file("pubspec.yaml")), Some("brand/dart"));
+        assert_eq!(brand_icon(&file("go.mod")), Some("brand/go"));
+        assert_eq!(brand_icon(&file("Gemfile")), Some("brand/ruby"));
+        assert_eq!(brand_icon(&file("requirements.txt")), Some("brand/python"));
+        assert_eq!(brand_icon(&file("pyproject.toml")), Some("brand/python"));
+        // An ordinary file keeps its extension-based logo.
+        assert_eq!(brand_icon(&file("notes.md")), Some("brand/markdown"));
     }
 }
