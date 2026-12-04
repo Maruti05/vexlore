@@ -9,7 +9,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use vexlore_core::SortSpec;
+use vexlore_core::{GroupBy, SortSpec};
 
 /// Light, dark, or follow the Windows colour mode (the default).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -29,6 +29,36 @@ impl ThemeMode {
             Self::System => Self::Light,
             Self::Light => Self::Dark,
             Self::Dark => Self::System,
+        }
+    }
+}
+
+/// How the file list is drawn, matching the Windows Explorer view menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewMode {
+    #[default]
+    Details,
+    List,
+    Small,
+    Medium,
+    Large,
+    Tiles,
+}
+
+impl ViewMode {
+    pub const ALL: [Self; 6] =
+        [Self::Details, Self::List, Self::Small, Self::Medium, Self::Large, Self::Tiles];
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Details => "Details",
+            Self::List => "List",
+            Self::Small => "Small icons",
+            Self::Medium => "Medium icons",
+            Self::Large => "Large icons",
+            Self::Tiles => "Tiles",
         }
     }
 }
@@ -57,6 +87,8 @@ pub struct Settings {
     pub theme: ThemeMode,
     pub columns: ColumnWidths,
     pub sidebar_collapsed: bool,
+    pub view: ViewMode,
+    pub group_by: GroupBy,
 }
 
 #[must_use]
@@ -113,6 +145,8 @@ mod tests {
             show_hidden: true,
             theme: ThemeMode::Dark,
             sidebar_collapsed: true,
+            view: ViewMode::Tiles,
+            group_by: GroupBy::Type,
             ..Settings::default()
         };
         save_to(&settings, &file).expect("save");

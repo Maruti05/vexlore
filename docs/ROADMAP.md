@@ -16,13 +16,18 @@ Status follows the phases in the PRD (§3.1). Items marked ✅ are in version 0.
 - ✅ Multi-select with click, Ctrl, Shift and keyboard
 - ✅ Copy, cut, paste (keep-both), rename, new folder, delete to Recycle Bin
 - ✅ Open with default app, open terminal, reveal in Explorer (`shell` module)
-- ⬜ Columns can be resized, reordered or hidden (FB-06)
+- ✅ Columns can be resized (FB-06); reordering and hiding still planned
+- ✅ Six view modes: Details, List, Small/Medium/Large icons, Tiles (FB-02)
+- ✅ Sort and group menus (name, date, type, size); pinned group headings
+- ✅ Per-file-type badges, upgraded to official full-colour brand logos with badge fallback
+- ✅ In-place rename with the current name selected (Windows-style)
+- ✅ Delete confirmation dialog
+- ✅ Automatic detection of removable drives (USB, SD cards)
 - ⬜ Native icons (`SHGetFileInfo`) and thumbnails for images and videos (FB-12)
 - ⬜ Context menu on right-click
 - ⬜ Clipboard interop with Windows Explorer (CF_HDROP) (FO-02)
 - ⬜ Drag and drop (FO-03)
 - ⬜ Progress queue with pause, resume, cancel for large copies (FO-04)
-- ⬜ Grid / thumbnail view (FB-02)
 
 ## P2 · Instant Search
 - ✅ As-you-type, streamed, cancellable search in the current folder
@@ -52,6 +57,8 @@ Status follows the phases in the PRD (§3.1). Items marked ✅ are in version 0.
 - ⬜ Localisation framework (SY-05)
 
 ## P5 · Device Link (future)
+- ⬜ MTP / WPD browsing for phones and cameras (they have no drive letter, so a COM backend is
+  needed; the current filesystem adapter cannot see them)
 - ⬜ Discovery, pairing, remote browsing, transfer (PRD §9)
 
 ## Known limitations in 0.1.0
@@ -59,5 +66,7 @@ Status follows the phases in the PRD (§3.1). Items marked ✅ are in version 0.
 - Text fields do not support IME (Chinese, Japanese, Korean) composition yet. Keyboard text input works for Latin scripts.
 - No mouse text selection inside the address bar; use Ctrl+A, then type to replace.
 - Search covers the current folder only; there is no drive-wide index yet.
-- Icons are generic, not the file-type icons from Windows.
+- File-type logos are a curated bundled set, not the native Windows shell icons.
+- View modes show logos and names only; there are no image or video thumbnails yet.
+- Phones connected over MTP do not appear: Windows gives them no drive letter.
 - Large folders (500k+) list correctly, but a full listing is loaded before display. Streaming is planned.

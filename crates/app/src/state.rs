@@ -1,13 +1,15 @@
 //! The explorer's view-model: navigation history, listing, selection and messages.
 //!
-//! Nothing here depends on GPUI, so the rules (history, selection, stale-result
-//! handling) are covered by plain unit tests.
+//! Nothing here depends on GPUI, so the rules (history, selection, grouping,
+//! stale-result handling) are covered by plain unit tests.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
-use vexlore_core::{Entry, SortSpec, UserError, sort::sort_entries};
+use vexlore_core::group::arrange;
+use vexlore_core::{Entry, GroupBy, SortSpec, UserError};
 
 /// Where the user is: the drive list ("This PC") or a folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,10 +55,13 @@ pub struct ExplorerState {
     pub anchor: Option<usize>,
     pub cursor: Option<usize>,
     pub sort: SortSpec,
+    pub group_by: GroupBy,
     pub show_hidden: bool,
     pub loading: bool,
     /// Incremented for every navigation so late results from old folders are ignored.
     pub generation: u64,
+    /// Incremented whenever the rows change, so the cached list layout knows to rebuild.
+    pub version: u64,
     pub error: Option<UserError>,
     pub search_mode: bool,
     pub search_results: Arc<Vec<Entry>>,
@@ -66,7 +71,7 @@ pub struct ExplorerState {
 
 impl ExplorerState {
     #[must_use]
-    pub fn new(sort: SortSpec, show_hidden: bool) -> Self {
+    pub fn new(sort: SortSpec, show_hidden: bool, group_by: GroupBy) -> Self {
         Self {
             location: Location::ThisPc,
             back: Vec::new(),
@@ -76,9 +81,11 @@ impl ExplorerState {
             anchor: None,
             cursor: None,
             sort,
+            group_by,
             show_hidden,
             loading: false,
             generation: 0,
+            version: 0,
             error: None,
             search_mode: false,
             search_results: Arc::default(),
@@ -99,6 +106,7 @@ impl ExplorerState {
         self.loading = true;
         self.error = None;
         self.generation += 1;
+        self.version += 1;
         self.generation
     }
 
@@ -113,12 +121,13 @@ impl ExplorerState {
             return false;
         }
         self.loading = false;
+        self.version += 1;
         match result {
             Ok(mut entries) => {
                 if !self.show_hidden {
                     entries.retain(|e| !e.hidden);
                 }
-                sort_entries(&mut entries, self.sort);
+                arrange(&mut entries, self.sort, self.group_by, SystemTime::now());
                 self.entries = Arc::new(entries);
                 self.error = None;
             }
@@ -128,6 +137,19 @@ impl ExplorerState {
             }
         }
         true
+    }
+
+    /// Replaces the visible listing in place, e.g. when drives are plugged in or
+    /// removed. History and the navigation generation are left alone; selection
+    /// is cleared because row indexes may have shifted.
+    pub fn replace_entries(&mut self, mut entries: Vec<Entry>) {
+        if !self.show_hidden {
+            entries.retain(|e| !e.hidden);
+        }
+        arrange(&mut entries, self.sort, self.group_by, SystemTime::now());
+        self.entries = Arc::new(entries);
+        self.clear_selection();
+        self.version += 1;
     }
 
     /// Pops the previous location and remembers the current one for "forward".
@@ -160,11 +182,20 @@ impl ExplorerState {
         if self.search_mode { Arc::clone(&self.search_results) } else { Arc::clone(&self.entries) }
     }
 
-    /// Re-sorts the visible rows after a sort change and clears the selection.
+    /// Re-arranges the visible rows after a sort or group change and clears the selection.
     pub fn resort(&mut self) {
-        sort_entries(Arc::make_mut(&mut self.entries).as_mut_slice(), self.sort);
-        sort_entries(Arc::make_mut(&mut self.search_results).as_mut_slice(), self.sort);
+        let now = SystemTime::now();
+        arrange(Arc::make_mut(&mut self.entries), self.sort, self.group_by, now);
+        arrange(Arc::make_mut(&mut self.search_results), self.sort, self.group_by, now);
+        self.version += 1;
         self.clear_selection();
+    }
+
+    /// Ends search mode and drops its results.
+    pub fn clear_search(&mut self) {
+        self.search_results = Arc::default();
+        self.search_mode = false;
+        self.version += 1;
     }
 
     pub fn clear_selection(&mut self) {
@@ -198,7 +229,8 @@ impl ExplorerState {
         self.selected = (0..self.rows().len()).collect();
     }
 
-    /// Moves the keyboard cursor by `delta` rows, optionally extending the selection.
+    /// Moves the keyboard cursor by `delta` rows (clamped), optionally extending the selection.
+    /// Callers pass `±columns` for vertical moves in grid views.
     pub fn move_cursor(&mut self, delta: isize, extend: bool) {
         let len = self.rows().len();
         if len == 0 {
@@ -238,7 +270,8 @@ impl ExplorerState {
     pub fn push_search_results(&mut self, mut batch: Vec<Entry>) {
         let results = Arc::make_mut(&mut self.search_results);
         results.append(&mut batch);
-        sort_entries(results, self.sort);
+        arrange(results, self.sort, self.group_by, SystemTime::now());
+        self.version += 1;
     }
 }
 
@@ -258,6 +291,10 @@ mod tests {
         }
     }
 
+    fn fresh() -> ExplorerState {
+        ExplorerState::new(SortSpec::default(), false, GroupBy::None)
+    }
+
     #[test]
     fn parent_of_drive_root_is_this_pc() {
         let root = Location::Folder(PathBuf::from("C:\\"));
@@ -269,7 +306,7 @@ mod tests {
 
     #[test]
     fn history_back_and_forward() {
-        let mut state = ExplorerState::new(SortSpec::default(), false);
+        let mut state = fresh();
         state.begin_navigation(Location::Folder(PathBuf::from("C:\\a")), true);
         state.begin_navigation(Location::Folder(PathBuf::from("C:\\b")), true);
         assert!(state.can_go_back());
@@ -283,7 +320,7 @@ mod tests {
 
     #[test]
     fn stale_listings_are_dropped() {
-        let mut state = ExplorerState::new(SortSpec::default(), false);
+        let mut state = fresh();
         let first = state.begin_navigation(Location::Folder(PathBuf::from("C:\\a")), true);
         let _second = state.begin_navigation(Location::Folder(PathBuf::from("C:\\b")), true);
         assert!(!state.apply_listing(first, Ok(vec![entry("late.txt")])));
@@ -292,7 +329,7 @@ mod tests {
 
     #[test]
     fn errors_are_stored_for_display() {
-        let mut state = ExplorerState::new(SortSpec::default(), false);
+        let mut state = fresh();
         let generation = state.begin_navigation(Location::Folder(PathBuf::from("C:\\x")), true);
         let err = UserError::unexpected("Opening folder");
         assert!(state.apply_listing(generation, Err(err.clone())));
@@ -304,7 +341,7 @@ mod tests {
     fn hidden_entries_are_filtered_unless_enabled() {
         let mut hidden = entry(".secret");
         hidden.hidden = true;
-        let mut state = ExplorerState::new(SortSpec::default(), false);
+        let mut state = fresh();
         let generation = state.begin_navigation(Location::Folder(PathBuf::from("C:\\x")), false);
         state.apply_listing(generation, Ok(vec![entry("a"), hidden.clone()]));
         assert_eq!(state.entries.len(), 1);
@@ -316,7 +353,7 @@ mod tests {
 
     #[test]
     fn range_and_cursor_selection() {
-        let mut state = ExplorerState::new(SortSpec::default(), false);
+        let mut state = fresh();
         let generation = state.begin_navigation(Location::Folder(PathBuf::from("C:\\x")), false);
         state.apply_listing(generation, Ok(vec![entry("a"), entry("b"), entry("c"), entry("d")]));
         state.select_only(1);
@@ -325,5 +362,29 @@ mod tests {
         state.move_cursor(10, false);
         assert_eq!(state.cursor, Some(3));
         assert_eq!(state.selected.len(), 1);
+    }
+
+    #[test]
+    fn grouping_rearranges_rows_and_bumps_version() {
+        let mut state = fresh();
+        let generation = state.begin_navigation(Location::Folder(PathBuf::from("C:\\x")), false);
+        state.apply_listing(generation, Ok(vec![entry("z.rs"), entry("a.py")]));
+        let before = state.version;
+        state.group_by = GroupBy::Type;
+        state.resort();
+        assert!(state.version > before);
+        let names: Vec<_> = state.rows().iter().map(|e| e.name.clone()).collect();
+        assert_eq!(names, ["a.py", "z.rs"]);
+    }
+
+    #[test]
+    fn vertical_grid_moves_use_column_stride() {
+        let mut state = fresh();
+        let generation = state.begin_navigation(Location::Folder(PathBuf::from("C:\\x")), false);
+        let items: Vec<Entry> = (0..10).map(|i| entry(&format!("f{i}"))).collect();
+        state.apply_listing(generation, Ok(items));
+        state.select_only(0);
+        state.move_cursor(4, false);
+        assert_eq!(state.cursor, Some(4));
     }
 }

@@ -5,12 +5,15 @@
 
 pub mod entry;
 pub mod error;
+pub mod filetype;
 pub mod format;
+pub mod group;
 pub mod name;
 pub mod query;
 pub mod sort;
 
 pub use entry::{Entry, EntryKind};
 pub use error::{Severity, UserError};
+pub use group::GroupBy;
 pub use query::Query;
 pub use sort::{SortKey, SortSpec};

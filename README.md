@@ -13,11 +13,19 @@ It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework fr
 ## Features
 
 - Browse drives, quick-access folders and any folder, including long paths and UNC paths.
-- Sort by name, date, type or size. Natural ordering puts `file2` before `file10`.
+- Six view modes (Details, List, Small/Medium/Large icons, Tiles) with a saved preference.
+- Per-file-type official logos in full colour: Python, Rust, Java, Dart/Flutter, TypeScript,
+  React, Go, C/C++, PDF, Word, images, media, archives and more, with badge fallbacks.
+- Sort by name, date, type or size, and group by type, date or size with pinned headings.
+- A command toolbar for New, Cut, Copy, Paste, Rename, Delete and Copy path.
+- Windows-style in-place rename: F2 selects the current name so typing replaces it.
+- Delete asks for confirmation before anything goes to the Recycle Bin.
+- USB drives and SD cards appear automatically when plugged in.
 - Search as you type, streamed in batches and cancelled on each keystroke:
   `report`, `"final draft"`, `-old`, `ext:rs,toml`, `size:>10mb`, `type:folder`.
 - Matches are highlighted; results show their folder.
-- Keyboard-first: arrows, Shift and Ctrl selection, Enter, F2, Delete, Ctrl+C/X/V, and more.
+- Keyboard-first: arrows, Page Up/Down, Home/End, Shift and Ctrl selection, Enter, F2,
+  Delete, Ctrl+C/X/V, and more.
   See [docs/USER_GUIDE.md](docs/USER_GUIDE.md#keyboard-shortcuts).
 - Safe by default: deletes go to the Recycle Bin, name clashes never overwrite, and
   folders cannot be moved into themselves.
@@ -30,9 +38,11 @@ It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework fr
 ```powershell
 # Requirements: Windows 10 21H2+ or Windows 11, Rust 1.100.1 (see rust-toolchain.toml),
 # and the Visual Studio C++ Build Tools (MSVC).
-git clone https://github.com/your-org/vexlore.git
+git clone https://github.com/Maruti05/vexlore.git
 cd vexlore
 cargo run -p vexlore
+# or open a folder straight away:
+cargo run -p vexlore -- "D:\Projects"
 ```
 
 Full instructions: [docs/SETUP.md](docs/SETUP.md).
@@ -81,3 +91,7 @@ search in the markets where you will sell (see [docs/PUBLISHING.md](docs/PUBLISH
 ## License
 
 MIT. See [LICENSE](LICENSE). Third-party licences are checked with `cargo deny`.
+
+File-type logos under `crates/app/assets/icons/brand/` come from
+[Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme)
+and are used under its MIT licence; the notice is kept beside the icons.

@@ -7,12 +7,35 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Official full-colour brand logos for file types (Python, Rust, Java, Dart/Flutter,
+  TypeScript, React, Go, C/C++, HTML/CSS, Markdown, PDF, Office, images, media, archives and
+  more), from Material Icon Theme (MIT). Types without a logo keep a coloured badge.
+- In-place rename, Windows-style: F2 draws an editor in the row or tile, with the current name
+  selected and the caret ready, so typing replaces it immediately.
+- Delete confirmation dialog: it names the item (or counts the selection) and offers
+  Delete/Cancel. Enter confirms, Esc or a click outside cancels.
+- Automatic device detection: drives are re-probed every few seconds, so USB drives and SD
+  cards appear and disappear without a restart.
+- `vexlore.exe <folder>` opens a folder at startup.
+- Per-file-type badges: programming languages, documents, images, media and archives each
+  get a coloured abbreviation (PY, RS, PDF, DOC, …) when no brand logo exists, in every view.
+- Two-row toolbar: navigation on top, and a command row with New, Cut, Copy, Paste, Rename,
+  Delete and Copy path, all dimmed when they do not apply.
+- Six view modes: Details, List, Small, Medium and Large icons, and Tiles, switchable from
+  the View menu or Ctrl + Shift + 1–6. The choice is saved.
+- Sort menu (name, date modified, type, size; ascending or descending) and Group menu
+  (none, type, date modified, size) with pinned group headings.
+- Keyboard navigation extended with Page Up / Page Down, Home / End, and left/right in
+  icon views; the list now scrolls only as far as needed to keep the cursor visible.
 - Light and dark themes. Default follows the Windows colour mode; the toolbar button cycles System, Light, Dark.
 - Collapsible sidebar (Ctrl+B or the toolbar button) with an eased animation; collapsed mode shows icons only.
 - Resizable columns: drag the right edge of a column header. Widths are saved.
 
 ### Fixed
 - Row values now line up with their column headers.
+- Deleting no longer crashes the app: the Recycle Bin helper now uses a multi-threaded COM
+  apartment, matching the worker thread GPUI runs file operations on.
+- The search box no longer echoes the text being typed into the address bar or a rename.
 
 ### Changed
 - Smaller release binary: LTO, one codegen unit, no debug info, and a slimmer logging stack.

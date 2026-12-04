@@ -1,42 +1,47 @@
-//! The main explorer view: layout, keyboard handling and file actions.
+//! The main explorer view: state, keyboard handling and file actions.
+//!
+//! Layout lives in `chrome` (toolbars, menus, sidebar, status bar) and
+//! `content` (the virtualised file area).
 //!
 //! Threading rule: nothing here blocks the UI thread. Listings, file
 //! operations and searches run on background threads; results come back via
 //! `cx.spawn` tasks that update this view.
 
-use std::path::{Path, PathBuf};
+mod chrome;
+mod content;
+
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::prelude::*;
 use gpui::{
-    App, ClickEvent, ClipboardItem, Context, CursorStyle, Div, Entity, FocusHandle, FontWeight,
-    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, Subscription,
-    Window, WindowAppearance, div, px, rgb, uniform_list,
+    ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Render, ScrollStrategy, Subscription, UniformListScrollHandle, Window,
+    WindowAppearance, div, rgb,
 };
 use vexlore_core::error::{Severity, UserError, describe_io_error};
-use vexlore_core::format::{human_size, human_time};
-use vexlore_core::{Entry, EntryKind, Query, SortKey, SortSpec};
+use vexlore_core::{Entry, GroupBy, Query, SortKey, SortSpec};
 use vexlore_fs::ops::{self, OpError};
 use vexlore_fs::places::{QuickLink, quick_access};
 use vexlore_fs::shell;
 use vexlore_search::{SearchEvent, SearchHandle, SearchRequest};
 
-use crate::settings::{self, ColumnWidths, Settings, ThemeMode};
+use self::content::Layout;
+use crate::settings::{self, ColumnWidths, Settings, ThemeMode, ViewMode};
 use crate::state::{ExplorerState, Location};
 use crate::theme::{self, Palette};
-use crate::ui::{icon, icon_button, section_label};
 
 const SEARCH_LIMIT: usize = 5_000;
-const ROW_HEIGHT: f32 = 36.;
 const MIN_COLUMN: f32 = 72.;
 const MAX_COLUMN: f32 = 1_200.;
-const RESIZE_HANDLE: f32 = 6.;
 const SIDEBAR_EXPANDED: f32 = 228.;
 const SIDEBAR_COLLAPSED: f32 = 56.;
 const SIDEBAR_ANIM: Duration = Duration::from_millis(220);
 const ANIM_FRAME: Duration = Duration::from_millis(12);
+/// How often drives are re-probed so USB sticks and SD cards appear on their own.
+const DEVICE_POLL: Duration = Duration::from_secs(3);
 
 /// Which text field currently receives typed characters.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +67,34 @@ struct Resize {
     start_width: f32,
 }
 
+/// The command-bar dropdowns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Sort,
+    Group,
+    View,
+}
+
+/// A choice made in a dropdown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuAction {
+    Sort(SortKey),
+    Descending(bool),
+    Group(GroupBy),
+    View(ViewMode),
+}
+
+/// Inputs that decide the line layout. When any changes, the layout is rebuilt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LayoutKey {
+    version: u64,
+    columns: usize,
+    view: ViewMode,
+    group: GroupBy,
+    search: bool,
+    len: usize,
+}
+
 #[derive(Debug, Clone)]
 struct Clipboard {
     paths: Vec<PathBuf>,
@@ -73,6 +106,7 @@ struct ActiveSearch {
     handle: SearchHandle,
 }
 
+#[allow(clippy::struct_excessive_bools)]
 pub struct Explorer {
     pub focus: FocusHandle,
     state: ExplorerState,
@@ -95,16 +129,26 @@ pub struct Explorer {
     sidebar_collapsed: bool,
     sidebar_width: f32,
     sidebar_anim: u64,
+    view: ViewMode,
+    open_menu: Option<Menu>,
+    scroll: UniformListScrollHandle,
+    layout: Option<(LayoutKey, Arc<Layout>)>,
+    grid_columns: usize,
+    page_lines: usize,
+    pending_scroll: bool,
+    last_cursor: Option<usize>,
+    /// Paths waiting for the user to confirm a delete.
+    confirm_delete: Option<Vec<PathBuf>>,
 }
 
 impl Explorer {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(start: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
         let settings = settings::load();
         let sidebar_width =
             if settings.sidebar_collapsed { SIDEBAR_COLLAPSED } else { SIDEBAR_EXPANDED };
         let mut this = Self {
             focus: cx.focus_handle(),
-            state: ExplorerState::new(settings.sort, settings.show_hidden),
+            state: ExplorerState::new(settings.sort, settings.show_hidden, settings.group_by),
             quick: quick_access(),
             drives: Vec::new(),
             input: None,
@@ -123,9 +167,51 @@ impl Explorer {
             sidebar_collapsed: settings.sidebar_collapsed,
             sidebar_width,
             sidebar_anim: 0,
+            view: settings.view,
+            open_menu: None,
+            scroll: UniformListScrollHandle::new(),
+            layout: None,
+            grid_columns: 1,
+            page_lines: 10,
+            pending_scroll: false,
+            last_cursor: None,
+            confirm_delete: None,
         };
-        this.navigate(Location::ThisPc, true, cx);
+        let start = start.filter(|path| path.is_dir()).map_or(Location::ThisPc, Location::Folder);
+        this.navigate(start, true, cx);
+        Self::watch_devices(cx);
         this
+    }
+
+    /// Re-probes drives in the background so external drives and SD cards show
+    /// up (and disappear) without restarting. The scan never blocks the UI.
+    fn watch_devices(cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(DEVICE_POLL).await;
+                let drives =
+                    cx.background_executor().spawn(async { vexlore_fs::list_drives() }).await;
+                if this.update(cx, |this, cx| this.sync_drives(drives, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Applies a drive rescan. Only a real connect/disconnect changes anything,
+    /// so idle polls cost nothing and never disturb the current selection.
+    fn sync_drives(&mut self, drives: Vec<Entry>, cx: &mut Context<Self>) {
+        let same = self.drives.len() == drives.len()
+            && self.drives.iter().zip(&drives).all(|(old, new)| old.path == new.path);
+        if same {
+            return;
+        }
+        self.drives.clone_from(&drives);
+        if self.state.location == Location::ThisPc && !self.state.search_mode {
+            self.state.replace_entries(drives);
+        }
+        cx.notify();
     }
 
     /// Resolves the palette for this frame. In `System` mode it follows the
@@ -148,14 +234,37 @@ impl Explorer {
         theme::palette(dark)
     }
 
+    /// Returns the cached line layout, rebuilding it only when rows, view or columns changed.
+    fn ensure_layout(&mut self, columns: usize) -> Arc<Layout> {
+        let rows = self.state.rows();
+        let key = LayoutKey {
+            version: self.state.version,
+            columns,
+            view: self.view,
+            group: self.state.group_by,
+            search: self.state.search_mode,
+            len: rows.len(),
+        };
+        if let Some((cached, layout)) = &self.layout {
+            if *cached == key {
+                return Arc::clone(layout);
+            }
+        }
+        let per_line = if self.view.is_grid() { columns } else { 1 };
+        let layout =
+            Arc::new(Layout::build(&rows, self.state.group_by, per_line, SystemTime::now()));
+        self.layout = Some((key, Arc::clone(&layout)));
+        layout
+    }
+
     // ----- navigation -------------------------------------------------------
 
     fn navigate(&mut self, target: Location, record_history: bool, cx: &mut Context<Self>) {
         self.cancel_search();
         self.close_input();
-        self.state.search_mode = false;
-        self.state.search_results = Arc::default();
+        self.state.clear_search();
         self.status = None;
+        self.last_cursor = None;
         let generation = self.state.begin_navigation(target.clone(), record_history);
         Self::load(generation, target, cx);
         cx.notify();
@@ -187,6 +296,7 @@ impl Explorer {
                 let rename = std::mem::take(&mut self.rename_pending);
                 if let Some(index) = self.state.index_of(&path) {
                     self.state.select_only(index);
+                    self.pending_scroll = true;
                     if rename {
                         self.start_rename(path);
                     }
@@ -243,6 +353,9 @@ impl Explorer {
         shift: bool,
         cx: &mut Context<Self>,
     ) {
+        if matches!(self.input, Some(Input::Rename(_))) {
+            self.commit_input(cx);
+        }
         if double {
             self.activate(index, cx);
             return;
@@ -254,19 +367,58 @@ impl Explorer {
         } else {
             self.state.select_only(index);
         }
+        self.last_cursor = self.state.cursor;
         cx.notify();
     }
 
+    /// Header click: sort by `key`, or reverse the direction if it is already the sort key.
     fn set_sort(&mut self, key: SortKey, cx: &mut Context<Self>) {
         let current = self.state.sort;
-        self.state.sort = if current.key == key {
-            SortSpec { descending: !current.descending, ..current }
-        } else {
-            SortSpec { key, descending: false, ..current }
-        };
+        self.state.sort =
+            SortSpec { key, descending: current.key == key && !current.descending, ..current };
         self.state.resort();
         self.persist_settings(cx);
         cx.notify();
+    }
+
+    fn toggle_menu(&mut self, menu: Menu, cx: &mut Context<Self>) {
+        self.open_menu = if self.open_menu == Some(menu) { None } else { Some(menu) };
+        cx.notify();
+    }
+
+    fn close_menu(&mut self, cx: &mut Context<Self>) {
+        if self.open_menu.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// Applies a dropdown choice and closes the menu.
+    fn apply_menu(&mut self, action: MenuAction, cx: &mut Context<Self>) {
+        match action {
+            MenuAction::Sort(key) => {
+                self.state.sort = SortSpec { key, ..self.state.sort };
+                self.state.resort();
+            }
+            MenuAction::Descending(descending) => {
+                self.state.sort.descending = descending;
+                self.state.resort();
+            }
+            MenuAction::Group(group) => {
+                self.state.group_by = group;
+                self.state.resort();
+            }
+            MenuAction::View(view) => {
+                self.view = view;
+                self.pending_scroll = true;
+            }
+        }
+        self.open_menu = None;
+        self.persist_settings(cx);
+        cx.notify();
+    }
+
+    fn set_view(&mut self, view: ViewMode, cx: &mut Context<Self>) {
+        self.apply_menu(MenuAction::View(view), cx);
     }
 
     fn toggle_hidden(&mut self, cx: &mut Context<Self>) {
@@ -358,6 +510,8 @@ impl Explorer {
             theme: self.theme_mode,
             columns: self.columns,
             sidebar_collapsed: self.sidebar_collapsed,
+            view: self.view,
+            group_by: self.state.group_by,
         };
         cx.background_executor()
             .spawn(async move {
@@ -366,6 +520,58 @@ impl Explorer {
                 }
             })
             .detach();
+    }
+
+    // ----- keyboard cursor -------------------------------------------------
+
+    /// Moves the cursor by `dx` columns and `dy` rows. In Details view there is one column.
+    fn move_cursor_by(&mut self, dx: isize, dy: isize, extend: bool, cx: &mut Context<Self>) {
+        let columns = isize::try_from(self.grid_columns).unwrap_or(1);
+        self.state.move_cursor(dy * columns + dx, extend);
+        self.pending_scroll = true;
+        cx.notify();
+    }
+
+    /// Moves the cursor by one screenful.
+    fn page_cursor(&mut self, forward: bool, extend: bool, cx: &mut Context<Self>) {
+        let step = isize::try_from(self.page_lines * self.grid_columns).unwrap_or(1);
+        self.state.move_cursor(if forward { step } else { -step }, extend);
+        self.pending_scroll = true;
+        cx.notify();
+    }
+
+    /// Jumps to the first or last row.
+    fn jump_cursor(&mut self, last: bool, extend: bool, cx: &mut Context<Self>) {
+        let len = self.state.rows().len();
+        if len == 0 {
+            return;
+        }
+        let target = if last { len - 1 } else { 0 };
+        if extend {
+            self.state.select_range(target);
+        } else {
+            self.state.select_only(target);
+        }
+        self.pending_scroll = true;
+        cx.notify();
+    }
+
+    /// Brings the cursor's line into view when it moved outside the visible
+    /// range. `scroll_to_item` is non-strict, so an already-visible line is left
+    /// alone; the strategy only decides which edge it lands on when it is not.
+    fn scroll_cursor_into_view(&mut self, layout: &Layout) {
+        let Some(cursor) = self.state.cursor else {
+            return;
+        };
+        let Some(line) = layout.line_of_row(cursor) else {
+            return;
+        };
+        let strategy = match self.last_cursor {
+            Some(previous) if cursor < previous => ScrollStrategy::Top,
+            _ => ScrollStrategy::Bottom,
+        };
+        self.scroll.scroll_to_item(line, strategy);
+        self.last_cursor = Some(cursor);
     }
 
     // ----- text input (address bar, search box, rename) ----------------------
@@ -387,9 +593,7 @@ impl Explorer {
     fn begin_search_input(&mut self, cx: &mut Context<Self>) {
         match self.input {
             Some(Input::Search) => {}
-            Some(_) => {
-                self.buffer.clear();
-            }
+            Some(_) => self.buffer.clear(),
             None if !self.state.search_mode => self.buffer.clear(),
             None => {}
         }
@@ -408,6 +612,7 @@ impl Explorer {
     fn rename_selected(&mut self, cx: &mut Context<Self>) {
         if let Some(entry) = self.state.single_selected() {
             self.start_rename(entry.path);
+            self.pending_scroll = true;
             cx.notify();
         }
     }
@@ -468,8 +673,7 @@ impl Explorer {
     fn exit_search(&mut self, cx: &mut Context<Self>) {
         self.cancel_search();
         self.close_input();
-        self.state.search_mode = false;
-        self.state.search_results = Arc::default();
+        self.state.clear_search();
         self.state.clear_selection();
         cx.notify();
     }
@@ -483,16 +687,14 @@ impl Explorer {
 
     fn run_search(&mut self, cx: &mut Context<Self>) {
         self.cancel_search();
-        self.state.search_results = Arc::default();
+        self.state.clear_search();
         self.state.clear_selection();
         self.state.search_truncated = false;
         let query = Query::parse(&self.buffer);
         if query.is_empty() {
-            self.state.search_mode = false;
             return;
         }
         let Location::Folder(root) = self.state.location.clone() else {
-            self.state.search_mode = false;
             self.report(UserError::new(
                 "Search needs a folder",
                 "Open a drive or folder first, then search inside it.",
@@ -606,6 +808,20 @@ impl Explorer {
         if paths.is_empty() {
             return;
         }
+        self.confirm_delete = Some(paths);
+        cx.notify();
+    }
+
+    fn cancel_delete(&mut self, cx: &mut Context<Self>) {
+        if self.confirm_delete.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    fn confirm_delete(&mut self, cx: &mut Context<Self>) {
+        let Some(paths) = self.confirm_delete.take() else {
+            return;
+        };
         let count = paths.len();
         Self::run_op(
             "Delete",
@@ -616,7 +832,7 @@ impl Explorer {
                 Ok(count)
             },
             |this, count, _| {
-                this.status = Some(format!("Moved {count} item(s) to the Recycle Bin"));
+                this.status = Some(format!("Deleted {count} item(s)"));
             },
             cx,
         );
@@ -755,7 +971,53 @@ impl Explorer {
             return;
         }
 
+        if self.confirm_delete.is_some() {
+            match key {
+                "escape" => self.cancel_delete(cx),
+                "enter" => self.confirm_delete(cx),
+                _ => {}
+            }
+            return;
+        }
+
+        if key == "escape" && self.open_menu.is_some() {
+            self.close_menu(cx);
+            return;
+        }
+
         let handled = match (key, ctrl, shift, alt) {
+            ("left", false, extend, false) => {
+                self.move_cursor_by(-1, 0, extend, cx);
+                true
+            }
+            ("right", false, extend, false) => {
+                self.move_cursor_by(1, 0, extend, cx);
+                true
+            }
+            ("up", false, extend, false) => {
+                self.move_cursor_by(0, -1, extend, cx);
+                true
+            }
+            ("down", false, extend, false) => {
+                self.move_cursor_by(0, 1, extend, cx);
+                true
+            }
+            ("pageup", false, extend, false) => {
+                self.page_cursor(false, extend, cx);
+                true
+            }
+            ("pagedown", false, extend, false) => {
+                self.page_cursor(true, extend, cx);
+                true
+            }
+            ("home", false, extend, false) => {
+                self.jump_cursor(false, extend, cx);
+                true
+            }
+            ("end", false, extend, false) => {
+                self.jump_cursor(true, extend, cx);
+                true
+            }
             ("left", false, false, true) => {
                 self.go_back(cx);
                 true
@@ -766,14 +1028,6 @@ impl Explorer {
             }
             ("up", false, false, true) | ("backspace", false, false, false) => {
                 self.go_up(cx);
-                true
-            }
-            ("up", false, extend, false) => {
-                self.state.move_cursor(-1, extend);
-                true
-            }
-            ("down", false, extend, false) => {
-                self.state.move_cursor(1, extend);
                 true
             }
             ("enter", false, false, false) => {
@@ -846,6 +1100,11 @@ impl Explorer {
                 self.toggle_hidden(cx);
                 true
             }
+            (digit @ ("1" | "2" | "3" | "4" | "5" | "6"), true, true, false) => {
+                let index = digit.parse::<usize>().map_or(0, |n| n - 1);
+                self.set_view(ViewMode::ALL[index], cx);
+                true
+            }
             _ => false,
         };
 
@@ -897,11 +1156,31 @@ impl Explorer {
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette(window, cx);
+        let viewport = window.viewport_size();
+        let available = f32::from(viewport.width) - self.sidebar_width - 24.;
+        let columns = self.view.columns_for(available);
+        self.grid_columns = columns;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            self.page_lines =
+                ((f32::from(viewport.height) - 160.) / self.view.line_height()).max(1.) as usize;
+        }
+        let rows = self.state.rows();
+        let layout = self.ensure_layout(columns);
+        if self.pending_scroll {
+            self.pending_scroll = false;
+            self.scroll_cursor_into_view(&layout);
+        }
+
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _window, cx| {
                 this.on_key(event, cx);
             }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, _window, cx| this.close_menu(cx)),
+            )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _window, cx| {
                 this.drag_resize(event, cx);
             }))
@@ -909,6 +1188,7 @@ impl Render for Explorer {
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _window, cx| this.end_resize(cx)),
             )
+            .relative()
             .flex()
             .flex_col()
             .size_full()
@@ -916,579 +1196,29 @@ impl Render for Explorer {
             .text_color(rgb(p.text))
             .text_sm()
             .child(self.render_toolbar(p, cx))
+            .child(self.render_command_bar(p, cx))
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
                     .child(self.render_sidebar(p, cx))
-                    .child(self.render_main(p, cx)),
+                    .child(self.render_main(p, rows, layout, cx)),
             )
             .child(self.render_status(p))
+            .children(self.render_menu(p, cx))
+            .children(self.render_confirm(p, cx))
     }
 }
 
-impl Explorer {
-    fn render_toolbar(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_go_up = self.state.location.parent().is_some();
-        let theme_icon = match self.theme_mode {
-            ThemeMode::System => "monitor",
-            ThemeMode::Light => "sun",
-            ThemeMode::Dark => "moon",
-        };
-        div()
-            .flex()
-            .items_center()
-            .gap_1()
-            .h(px(52.))
-            .px_3()
-            .bg(rgb(p.surface))
-            .border_b_1()
-            .border_color(rgb(p.border))
-            .child(icon_button(
-                p,
-                "toggle-sidebar",
-                "panel-left",
-                true,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_sidebar(cx)),
-            ))
-            .child(div().w(px(6.)))
-            .child(icon_button(
-                p,
-                "nav-back",
-                "arrow-left",
-                self.state.can_go_back(),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.go_back(cx)),
-            ))
-            .child(icon_button(
-                p,
-                "nav-forward",
-                "arrow-right",
-                self.state.can_go_forward(),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.go_forward(cx)),
-            ))
-            .child(icon_button(
-                p,
-                "nav-up",
-                "arrow-up",
-                can_go_up,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.go_up(cx)),
-            ))
-            .child(icon_button(
-                p,
-                "nav-refresh",
-                "refresh-cw",
-                true,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)),
-            ))
-            .child(div().w(px(8.)))
-            .child(self.render_address(p, cx))
-            .child(icon_button(
-                p,
-                "theme-toggle",
-                theme_icon,
-                true,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_theme(cx)),
-            ))
-            .child(self.render_search_box(p, cx))
-    }
-
-    fn render_address(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let editing = self.input == Some(Input::Address);
-        let bar = div()
-            .id("address")
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap_1()
-            .h(px(34.))
-            .px_3()
-            .rounded_md()
-            .bg(rgb(p.surface_2))
-            .border_1()
-            .border_color(rgb(if editing { p.accent } else { p.border }))
-            .overflow_hidden();
-
-        if editing {
-            let text = div()
-                .flex_1()
-                .min_w_0()
-                .whitespace_nowrap()
-                .overflow_hidden()
-                .px_1()
-                .rounded_sm()
-                .when(self.buffer_selected, |d| d.bg(rgb(p.selected)))
-                .child(format!("{}▏", self.buffer));
-            return bar.child(icon("folder", p.icon_folder, 16.)).child(text).into_any_element();
-        }
-
-        let mut bar = bar.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.begin_address_input(cx);
-        }));
-        match &self.state.location {
-            Location::ThisPc => {
-                bar = bar
-                    .child(icon("desktop", p.icon_drive, 16.))
-                    .child(div().whitespace_nowrap().child("This PC"));
-            }
-            Location::Folder(path) => {
-                for (index, (label, target)) in breadcrumbs(path).into_iter().enumerate() {
-                    if index > 0 {
-                        bar = bar.child(icon("chevron-right", p.text_dim, 12.));
-                    }
-                    let crumb = div()
-                        .id(("crumb", index))
-                        .px_1()
-                        .rounded_sm()
-                        .whitespace_nowrap()
-                        .cursor_pointer()
-                        .hover(|s| s.bg(rgb(p.hover)))
-                        .child(label)
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            cx.stop_propagation();
-                            this.navigate(Location::Folder(target.clone()), true, cx);
-                        }));
-                    bar = bar.child(crumb);
-                }
-            }
-        }
-        bar.into_any_element()
-    }
-
-    fn render_search_box(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let editing = self.input == Some(Input::Search);
-        let content = if self.buffer.is_empty() && !editing {
-            div().text_color(rgb(p.text_dim)).child("Search  (ext:rs  size:>1mb  -draft)")
-        } else {
-            div().child(format!("{}{}", self.buffer, if editing { "▏" } else { "" }))
-        };
-        div()
-            .id("search")
-            .flex()
-            .items_center()
-            .gap_2()
-            .w(px(320.))
-            .h(px(34.))
-            .px_3()
-            .rounded_md()
-            .bg(rgb(p.surface_2))
-            .border_1()
-            .border_color(rgb(if editing { p.accent } else { p.border }))
-            .cursor_text()
-            .overflow_hidden()
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.begin_search_input(cx)))
-            .child(icon("search", p.icon, 16.))
-            .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().child(content))
-            .when(self.state.search_running, |d| d.child(icon("refresh-cw", p.accent, 14.)))
-    }
-
-    /// The sidebar width is animated; labels are clipped by the sidebar's own
-    /// overflow, so the collapsed state shows only the icons.
-    fn render_sidebar(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let narrow = self.sidebar_width < 120.;
-        let mut sidebar = div()
-            .flex()
-            .flex_col()
-            .w(px(self.sidebar_width))
-            .h_full()
-            .flex_none()
-            .py_2()
-            .px_2()
-            .bg(rgb(p.sidebar))
-            .border_r_1()
-            .border_color(rgb(p.border))
-            .overflow_hidden();
-        sidebar = sidebar.child(section_or_divider(p, "Quick access", narrow));
-        for (index, link) in self.quick.iter().enumerate() {
-            sidebar = sidebar.child(self.sidebar_item(
-                p,
-                ("quick", index),
-                link.label,
-                link.icon,
-                Location::Folder(link.path.clone()),
-                cx,
-            ));
-        }
-        sidebar = sidebar.child(section_or_divider(p, "Devices", narrow)).child(self.sidebar_item(
-            p,
-            ("this-pc", 0),
-            "This PC",
-            "desktop",
-            Location::ThisPc,
-            cx,
-        ));
-        for (index, drive) in self.drives.iter().enumerate() {
-            sidebar = sidebar.child(self.sidebar_item(
-                p,
-                ("drive", index),
-                &drive.name,
-                "hard-drive",
-                Location::Folder(drive.path.clone()),
-                cx,
-            ));
-        }
-        sidebar
-    }
-
-    fn sidebar_item(
-        &self,
-        p: Palette,
-        id: (&'static str, usize),
-        label: &str,
-        icon_name: &str,
-        target: Location,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let active = self.state.location == target;
-        div()
-            .id(id)
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap_3()
-            .h(px(32.))
-            .px_3()
-            .rounded_md()
-            .cursor_pointer()
-            .when(active, |d| d.bg(rgb(p.selected)))
-            .hover(|s| s.bg(rgb(p.hover)))
-            .child(icon(icon_name, if active { p.accent } else { p.icon }, 16.))
-            .child(div().min_w_0().overflow_hidden().whitespace_nowrap().child(label.to_owned()))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.navigate(target.clone(), true, cx);
-            }))
-    }
-
-    fn render_main(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = self.state.rows();
-        let mut main = div().flex().flex_col().flex_1().min_w_0().h_full().overflow_hidden();
-        if let Some(error) = &self.state.error {
-            main = main.child(Self::render_banner(p, error, cx));
-        }
-        main = main.child(self.render_header(p, cx));
-        if rows.is_empty() {
-            main.child(self.render_empty(p))
-        } else {
-            main.child(self.render_list(p, rows, cx))
+/// Loads a location. Runs on a background thread.
+fn load_location(target: &Location) -> Result<Vec<Entry>, UserError> {
+    match target {
+        Location::ThisPc => Ok(vexlore_fs::list_drives()),
+        Location::Folder(path) => {
+            vexlore_fs::list_dir(path).map_err(|err| describe_io_error(&err, "Opening folder"))
         }
     }
-
-    fn render_banner(p: Palette, error: &UserError, cx: &mut Context<Self>) -> impl IntoElement {
-        let color = match error.severity {
-            Severity::Error => p.danger,
-            Severity::Warning => p.warning,
-            Severity::Info => p.accent,
-        };
-        div()
-            .flex()
-            .items_start()
-            .gap_3()
-            .mx_3()
-            .mt_3()
-            .p_3()
-            .rounded_lg()
-            .bg(rgb(p.surface_2))
-            .border_1()
-            .border_color(rgb(color))
-            .child(icon("alert-triangle", color, 18.))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_1()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(error.title.clone()))
-                    .child(div().text_color(rgb(p.text_muted)).child(error.detail.clone())),
-            )
-            .child(icon_button(
-                p,
-                "banner-dismiss",
-                "x",
-                true,
-                cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.state.error = None;
-                    cx.notify();
-                }),
-            ))
-    }
-
-    /// Header and rows use the same fixed widths, so columns always line up.
-    fn render_header(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .h(px(32.))
-            .px_3()
-            .border_b_1()
-            .border_color(rgb(p.border))
-            .child(self.header_cell(p, "col-name", "Name", SortKey::Name, Column::Name, cx))
-            .child(self.header_cell(
-                p,
-                "col-modified",
-                "Modified",
-                SortKey::Modified,
-                Column::Modified,
-                cx,
-            ))
-            .child(self.header_cell(p, "col-type", "Type", SortKey::Type, Column::Kind, cx))
-            .child(self.header_cell(p, "col-size", "Size", SortKey::Size, Column::Size, cx))
-            .child(div().flex_1())
-    }
-
-    fn header_cell(
-        &self,
-        p: Palette,
-        id: &'static str,
-        label: &'static str,
-        key: SortKey,
-        column: Column,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let active = self.state.sort.key == key;
-        let arrow = if self.state.sort.descending { "arrow-down" } else { "arrow-up" };
-        let mut sort_label = div()
-            .id(id)
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .items_center()
-            .gap_1()
-            .overflow_hidden()
-            .cursor_pointer()
-            .text_xs()
-            .text_color(rgb(if active { p.text } else { p.text_muted }))
-            .hover(|s| s.text_color(rgb(p.text)))
-            .child(label)
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_sort(key, cx)));
-        if active {
-            sort_label = sort_label.child(icon(arrow, p.text, 12.));
-        }
-        let handle = div()
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .right_0()
-            .w(px(RESIZE_HANDLE))
-            .cursor(CursorStyle::ResizeLeftRight)
-            .hover(|s| s.bg(rgb(p.accent)))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &MouseDownEvent, _, _| {
-                    this.begin_resize(column, f32::from(event.position.x));
-                }),
-            );
-        div()
-            .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h_full()
-            .w(px(width_of(&self.columns, column)))
-            .pr(px(RESIZE_HANDLE))
-            .child(sort_label)
-            .child(handle)
-    }
-
-    fn render_empty(&self, p: Palette) -> impl IntoElement + use<> {
-        let message = if self.state.loading {
-            "Loading…"
-        } else if self.state.search_mode && self.state.search_running {
-            "Searching…"
-        } else if self.state.search_mode {
-            "No matches. Try a shorter word, or check the operators you used."
-        } else if self.state.error.is_some() {
-            "This location could not be opened."
-        } else if self.state.location == Location::ThisPc {
-            "No drives were found."
-        } else {
-            "This folder is empty."
-        };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap_3()
-            .child(icon("folder", p.text_dim, 40.))
-            .child(div().text_color(rgb(p.text_muted)).child(message))
-    }
-
-    fn render_list(
-        &self,
-        p: Palette,
-        rows: Arc<Vec<Entry>>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let view = cx.entity();
-        let style = RowStyle {
-            p,
-            columns: self.columns,
-            search_mode: self.state.search_mode,
-            needle: Query::parse(&self.buffer).includes.first().cloned().unwrap_or_default(),
-        };
-        let selected = self.state.selected.clone();
-        let count = rows.len();
-        uniform_list("file-rows", count, move |range, _window, _cx| {
-            range
-                .map(|index| {
-                    row(&rows[index], index, selected.contains(&index), &style, view.clone())
-                })
-                .collect()
-        })
-        .flex_1()
-        .w_full()
-    }
-
-    fn render_status(&self, p: Palette) -> impl IntoElement + use<> {
-        let rows = self.state.rows();
-        let mut parts = vec![format!("{} items", rows.len())];
-        if !self.state.selected.is_empty() {
-            let bytes: u64 = self
-                .state
-                .selected
-                .iter()
-                .filter_map(|&i| rows.get(i))
-                .filter(|e| !e.is_dir())
-                .map(|e| e.size)
-                .sum();
-            parts.push(format!("{} selected", self.state.selected.len()));
-            if bytes > 0 {
-                parts.push(human_size(bytes));
-            }
-        }
-        if self.state.show_hidden {
-            parts.push("hidden items shown".to_owned());
-        }
-        if self.state.search_running {
-            parts.push("searching…".to_owned());
-        }
-        if self.state.search_truncated {
-            parts.push(format!("showing first {SEARCH_LIMIT} matches"));
-        }
-        if self.state.loading {
-            parts.push("loading…".to_owned());
-        }
-        if let Some(status) = &self.status {
-            parts.push(status.clone());
-        }
-        div()
-            .flex()
-            .items_center()
-            .h(px(28.))
-            .px_3()
-            .bg(rgb(p.sidebar))
-            .border_t_1()
-            .border_color(rgb(p.border))
-            .text_xs()
-            .text_color(rgb(p.text_muted))
-            .overflow_hidden()
-            .whitespace_nowrap()
-            .child(parts.join("   ·   "))
-    }
-}
-
-/// Per-frame data shared by every visible row.
-#[derive(Clone)]
-struct RowStyle {
-    p: Palette,
-    columns: ColumnWidths,
-    search_mode: bool,
-    needle: String,
-}
-
-fn row(
-    entry: &Entry,
-    index: usize,
-    selected: bool,
-    style: &RowStyle,
-    view: Entity<Explorer>,
-) -> impl IntoElement + use<> {
-    let p = style.p;
-    let cols = style.columns;
-    let parent = entry.path.parent().map(|p| p.display().to_string()).unwrap_or_default();
-
-    let mut details = div().flex().flex_col().flex_1().min_w_0().child(highlight(
-        &entry.name,
-        &style.needle,
-        p.accent,
-    ));
-    if style.search_mode {
-        details = details.child(
-            div()
-                .text_xs()
-                .text_color(rgb(p.text_dim))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(parent),
-        );
-    }
-
-    div()
-        .id(("row", index))
-        .flex()
-        .items_center()
-        .w_full()
-        .h(px(ROW_HEIGHT))
-        .px_3()
-        .cursor_pointer()
-        .when(selected, |d| d.bg(rgb(p.selected)))
-        .hover(|s| s.bg(rgb(p.hover)))
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap_3()
-                .w(px(cols.name))
-                .min_w_0()
-                .overflow_hidden()
-                .child(icon(icon_for(entry), color_for(entry, &p), 18.))
-                .child(details),
-        )
-        .child(
-            div()
-                .w(px(cols.modified))
-                .flex_none()
-                .pr_3()
-                .text_color(rgb(p.text_muted))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(human_time(entry.modified)),
-        )
-        .child(
-            div()
-                .w(px(cols.kind))
-                .flex_none()
-                .pr_3()
-                .text_color(rgb(p.text_muted))
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .child(entry.type_label()),
-        )
-        .child(
-            div()
-                .w(px(cols.size))
-                .flex_none()
-                .flex()
-                .justify_end()
-                .text_color(rgb(p.text_muted))
-                .child(if entry.is_dir() { "—".to_owned() } else { human_size(entry.size) }),
-        )
-        .child(div().flex_1())
-        .on_click(move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
-            let modifiers = window.modifiers();
-            let double = event.click_count() >= 2;
-            view.update(cx, |this, cx| {
-                this.click_row(index, double, modifiers.control, modifiers.shift, cx);
-            });
-        })
-}
-
-fn section_or_divider(p: Palette, label: &str, narrow: bool) -> Div {
-    if narrow { div().h(px(1.)).mx_2().my_2().bg(rgb(p.border)) } else { section_label(p, label) }
 }
 
 fn width_of(columns: &ColumnWidths, column: Column) -> f32 {
@@ -1514,100 +1244,5 @@ fn theme_label(mode: ThemeMode) -> &'static str {
         ThemeMode::System => "follow Windows",
         ThemeMode::Light => "light",
         ThemeMode::Dark => "dark",
-    }
-}
-
-/// Loads a location. Runs on a background thread.
-fn load_location(target: &Location) -> Result<Vec<Entry>, UserError> {
-    match target {
-        Location::ThisPc => Ok(vexlore_fs::list_drives()),
-        Location::Folder(path) => {
-            vexlore_fs::list_dir(path).map_err(|err| describe_io_error(&err, "Opening folder"))
-        }
-    }
-}
-
-/// Splits a path into clickable `(label, path)` segments, from the root down.
-fn breadcrumbs(path: &Path) -> Vec<(String, PathBuf)> {
-    let mut parts: Vec<&Path> = path.ancestors().filter(|p| !p.as_os_str().is_empty()).collect();
-    parts.reverse();
-    parts
-        .into_iter()
-        .map(|part| {
-            let label = part.file_name().map_or_else(
-                || part.display().to_string().trim_end_matches('\\').to_owned(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            (label, part.to_path_buf())
-        })
-        .collect()
-}
-
-fn highlight(name: &str, needle: &str, accent: u32) -> Div {
-    let line = div().flex().whitespace_nowrap().overflow_hidden();
-    match find_ci(name, needle) {
-        Some((start, end)) => line
-            .child(name[..start].to_owned())
-            .child(
-                div()
-                    .text_color(rgb(accent))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(name[start..end].to_owned()),
-            )
-            .child(name[end..].to_owned()),
-        None => line.child(name.to_owned()),
-    }
-}
-
-/// Case-insensitive position of `needle` (already lower-case) in `haystack`.
-fn find_ci(haystack: &str, needle: &str) -> Option<(usize, usize)> {
-    if needle.is_empty() {
-        return None;
-    }
-    let lower = haystack.to_lowercase();
-    if lower.len() != haystack.len() {
-        return None;
-    }
-    let start = lower.find(needle)?;
-    let end = start + needle.len();
-    (haystack.is_char_boundary(start) && haystack.is_char_boundary(end)).then_some((start, end))
-}
-
-fn icon_for(entry: &Entry) -> &'static str {
-    match entry.kind {
-        EntryKind::Drive => "hard-drive",
-        EntryKind::Directory => "folder",
-        EntryKind::Symlink => "link",
-        EntryKind::File => match entry.extension().as_deref() {
-            Some(
-                "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "svg" | "ico" | "tif" | "tiff"
-                | "heic",
-            ) => "image",
-            Some("mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac") => "music",
-            Some("mp4" | "mkv" | "avi" | "mov" | "wmv" | "webm") => "video",
-            Some("zip" | "7z" | "rar" | "tar" | "gz" | "bz2" | "xz") => "archive",
-            Some("exe" | "msi" | "msix" | "appx") => "package",
-            Some(
-                "rs" | "toml" | "js" | "ts" | "tsx" | "jsx" | "py" | "go" | "c" | "h" | "cpp"
-                | "cs" | "java" | "json" | "yaml" | "yml" | "html" | "css" | "sh" | "ps1" | "bat",
-            ) => "file-code",
-            Some(
-                "txt" | "md" | "pdf" | "doc" | "docx" | "rtf" | "odt" | "csv" | "xls" | "xlsx"
-                | "ppt" | "pptx" | "log",
-            ) => "file-text",
-            _ => "file",
-        },
-    }
-}
-
-fn color_for(entry: &Entry, p: &Palette) -> u32 {
-    match entry.kind {
-        EntryKind::Drive => p.icon_drive,
-        EntryKind::Directory => p.icon_folder,
-        _ => match icon_for(entry) {
-            "image" | "music" | "video" => p.icon_media,
-            "file-code" => p.icon_code,
-            _ => p.icon,
-        },
     }
 }

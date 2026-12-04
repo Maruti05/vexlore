@@ -30,6 +30,9 @@ fn main() {
 }
 
 fn launch(cx: &mut App) {
+    // Optional first argument: a folder to open at startup, so Vexlore can be
+    // used from a terminal or wired up as a folder handler.
+    let start = std::env::args_os().nth(1).map(std::path::PathBuf::from);
     let bounds = Bounds::centered(None, size(px(1200.), px(780.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -44,7 +47,7 @@ fn launch(cx: &mut App) {
     };
 
     let opened = cx.open_window(options, |window, cx| {
-        let view = cx.new(Explorer::new);
+        let view = cx.new(|cx| Explorer::new(start, cx));
         let focus = view.read(cx).focus.clone();
         window.focus(&focus);
         view

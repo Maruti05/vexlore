@@ -10,10 +10,53 @@
    - **⟳** refreshes the view (also F5).
 4. Click the address bar to type a path such as `D:\Projects`, then press Enter.
    Press Esc to cancel. Click a segment of the breadcrumb to jump to that folder.
+5. To open a folder straight away, pass it on the command line:
+   `vexlore.exe "D:\Projects"`.
 
-## Sorting and columns
+## Toolbars
 
-- Click a column header to sort by it. Click again to reverse the order.
+There are two rows above the file list.
+
+The **navigation row** has the sidebar toggle, Back, Forward, Up and Refresh, the address
+bar, a theme button and the search box.
+
+The **command row** puts the common file actions within reach:
+
+| Button | What it does |
+|--------|--------------|
+| New | Creates a folder and starts renaming it |
+| Cut / Copy / Paste | Move or duplicate the selection into the current folder |
+| Rename | Renames the single selected item in place |
+| Delete | Asks for confirmation, then moves the selection to the Recycle Bin |
+| Copy path | Copies the full path of the selection |
+
+Buttons are dimmed when they do not apply, for example Cut with nothing selected. On the
+right of the same row are the **Sort**, **Group** and **View** menus.
+
+## Views
+
+Use the **View** menu, or the shortcuts, to change how files are shown:
+
+| Shortcut | View |
+|----------|------|
+| Ctrl + Shift + 1 | Details (columns) |
+| Ctrl + Shift + 2 | List (small rows) |
+| Ctrl + Shift + 3 | Small icons |
+| Ctrl + Shift + 4 | Medium icons |
+| Ctrl + Shift + 5 | Large icons |
+| Ctrl + Shift + 6 | Tiles (icon with type and size) |
+
+Your choice is remembered for next time. Files show the official logo of their language,
+framework or format, in full colour: Python, Rust, Java, Dart/Flutter, TypeScript, React,
+Go, C/C++, HTML, Markdown, PDF, Office documents, images, audio, video, archives and many
+more. Types without a bundled logo fall back to a coloured abbreviation badge.
+
+## Sorting and grouping
+
+- **Sort** menu: by name, date modified, type or size, in ascending or descending order.
+  Clicking a column header in Details view does the same thing.
+- **Group** menu: group the list by type, date modified or size, or show one plain list.
+  Group headings stay pinned above their rows while you scroll.
 - Folders always appear first.
 - Names sort naturally, so `photo2` comes before `photo10`.
 
@@ -49,36 +92,54 @@ to the folder. Results are capped at 5,000 matches; narrow the query if you see 
 | Shortcut | Action |
 |----------|--------|
 | ↑ / ↓ | Move the cursor |
-| Shift + ↑ / ↓ | Extend the selection |
+| ← / → | Move by one cell in icon views |
+| Shift + arrow keys | Extend the selection |
+| Page Up / Page Down | Move one screenful |
+| Home / End | Jump to the first or last item |
 | Enter | Open the selected item |
 | Backspace or Alt + ↑ | Go up one folder |
 | Alt + ← / Alt + → | Back / forward |
 | F5 | Refresh |
-| F2 | Rename the selected item |
-| Delete | Move the selected items to the Recycle Bin |
+| F2 | Rename the selected item in place |
+| Delete | Ask to confirm, then move the selected items to the Recycle Bin |
 | Ctrl + A | Select all |
 | Ctrl + C / Ctrl + X | Copy / cut the selection |
 | Ctrl + V | Paste into the current folder |
 | Ctrl + Shift + N | New folder (starts renaming it) |
 | Ctrl + Shift + C | Copy the full path of the selected item(s) |
+| Ctrl + Shift + 1–6 | Switch view mode (Details, List, Small, Medium, Large, Tiles) |
+| Ctrl + B | Show or hide the sidebar |
 | Ctrl + F | Focus the search box |
 | Ctrl + L | Edit the address bar |
 | Ctrl + H | Show or hide hidden and system files |
 | Ctrl + T | Open a terminal in the current folder |
-| Esc | Leave search, or clear the selection |
+| Esc | Close a menu, leave search, or clear the selection |
 | Double-click | Open the item |
 
 Text fields: Enter confirms, Esc cancels. When a field is first opened, its text is selected,
-so typing replaces it.
+so typing replaces it. Rename uses the same behaviour: the name appears in place, highlighted,
+with the cursor at the end.
 
 ## Files and folders
 
 - **Open**: Enter or double-click. Folders open in Vexlore; files open in their default app.
-- **Rename**: F2, then type the new name and press Enter.
+- **Rename**: F2 (or the Rename button), then type the new name and press Enter. The name is
+  edited directly in the row or tile, with the old name selected. Esc cancels.
 - **New folder**: Ctrl + Shift + N. It is created as "New folder" and ready to rename.
 - **Copy, cut, paste**: Ctrl + C, Ctrl + X, then Ctrl + V in the target folder.
   If a name already exists, the copy is named "name (2)" and nothing is overwritten.
-- **Delete**: Delete moves items to the Recycle Bin. You can restore them from there.
+- **Delete**: Delete opens a confirmation dialog that names the item (or counts them). Choose
+  **Delete** or press Enter to move them to the Recycle Bin; **Cancel**, Esc or a click outside
+  the dialog leaves everything untouched. You can restore items from the Recycle Bin.
+
+## Drives and external devices
+
+Vexlore re-checks drives every few seconds. A USB stick, external drive or SD card appears in
+**This PC** and the sidebar as soon as Windows gives it a drive letter, and disappears when it
+is ejected. All the usual actions (rename, delete, copy, paste, open) work on those drives.
+
+Phones that connect over MTP do not get a drive letter, so they are not shown yet; see the
+roadmap.
 
 ## Hidden and system files
 

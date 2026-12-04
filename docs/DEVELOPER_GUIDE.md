@@ -7,6 +7,7 @@ and [SETUP.md](SETUP.md) to get a working build.
 
 ```powershell
 cargo run -p vexlore                       # run the app
+cargo run -p vexlore -- "D:\Projects"      # run and open a folder at startup
 cargo test --workspace                    # run all tests
 cargo clippy --workspace --all-targets    # lint (warnings are errors in CI)
 cargo fmt --all                           # format
@@ -22,12 +23,13 @@ A change must pass all of them before it can merge.
 | Add a rule about sorting, filtering, names, sizes, or the query language | `crates/core` (pure, no I/O) |
 | Read or change files on disk | `crates/fs` (blocking functions, return typed errors) |
 | Add a long-running scan that streams results | `crates/search` (or a new crate following the same pattern) |
-| Change what the user sees or how keys behave | `crates/app/src/explorer.rs` (view) |
+| Change what the user sees or how keys behave | `crates/app/src/explorer/` (view: `mod.rs` state/keys/actions, `content.rs` list, `chrome.rs` toolbars and menus) |
 | Add a rule about navigation history or selection | `crates/app/src/state.rs` (testable, no GPUI) |
 | Add an icon | `crates/app/assets/icons/<name>.svg` + an entry in `crates/app/src/assets.rs` |
+| Add a file-type logo | Drop the SVG in `crates/app/assets/icons/brand/`, register `brand/<name>` in `assets.rs`, map extensions/names in `crates/core/src/filetype.rs` |
 | Change colours | `crates/app/src/theme.rs` |
-| Add a user setting | `crates/app/src/settings.rs` (+ wire it in `explorer.rs`) |
-| Add a new error message | `crates/core/src/error.rs` (`describe_io_error`) or the `report_op` function in `explorer.rs` |
+| Add a user setting | `crates/app/src/settings.rs` (+ wire it in `explorer/mod.rs`) |
+| Add a new error message | `crates/core/src/error.rs` (`describe_io_error`) or the `report_op` function in `explorer/mod.rs` |
 
 ## Coding rules
 
@@ -61,8 +63,9 @@ Manual checklist before a release:
 
 - [ ] Open This PC, a drive, a folder with 10k+ files; scrolling stays smooth.
 - [ ] Type in search; results stream and Esc clears them.
-- [ ] Rename, new folder (F2 starts rename), copy/paste with a name clash (creates `(2)`).
-- [ ] Delete goes to the Recycle Bin and the banner says so.
+- [ ] Rename: F2 shows the name selected in place; typing replaces it; Enter commits, Esc cancels.
+- [ ] Delete asks first; Cancel/Esc leaves the item, Delete/Enter sends it to the Recycle Bin.
+- [ ] Plug in a USB stick; it appears in This PC within a few seconds without a restart.
 - [ ] Open a folder that needs admin rights; a friendly "Access denied" banner appears and
       the app keeps working.
 - [ ] Eject a USB drive while it is open; the app stays up and shows a message.
@@ -73,7 +76,7 @@ Manual checklist before a release:
 
 1. Write the rule in `core` or `state` with tests first.
 2. Add the I/O in `fs` or `search`, returning typed errors.
-3. Wire the UI in `explorer.rs`: a key binding in `on_key`, a menu item or button in the render methods.
+3. Wire the UI in `explorer/`: a key binding in `on_key` (`mod.rs`), and a menu item or button in the render methods (`chrome.rs`).
 4. Make sure it works from the keyboard alone.
 5. Update [USER_GUIDE.md](USER_GUIDE.md) and [CHANGELOG.md](../CHANGELOG.md).
 6. Run `cargo fmt`, `cargo clippy`, `cargo test`.
@@ -88,7 +91,9 @@ Manual checklist before a release:
   - `cx.listener(|this, event: &ClickEvent, window, cx| ...)` for click and key handlers.
   - `uniform_list(id, count, move |range, window, cx| ...)` for virtualised rows. The closure
     is `'static`, so pass cheap clones (e.g. `Arc<Vec<Entry>>`) and an `Entity` for callbacks.
-  - `svg().path("icons/x.svg")` for icons, coloured by `text_color`.
+  - `svg().path("icons/x.svg")` for monochrome UI icons, coloured by `text_color`.
+  - `img("icons/brand/x.svg")` for full-colour file-type logos. `img` rasterises the SVG
+    with `resvg` and keeps its fills; `svg()` would flatten everything to one colour.
   - `window.focus(&handle)` to route keyboard input to the root view.
 
 ## Debugging

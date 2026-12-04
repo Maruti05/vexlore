@@ -7,7 +7,8 @@ the UI depends on the adapters and the core, and the core depends on nothing pro
 ```
 ┌────────────────────────────── crates/app (vexlore.exe) ──────────────────────────────┐
 │  main.rs      launch, window options, fatal-error dialog                           │
-│  explorer.rs  GPUI view: layout, keyboard, file actions, background task wiring    │
+│  explorer/    GPUI view: mod.rs (state, keys, actions), content.rs (list,       │
+│               rows, tiles), chrome.rs (toolbars, menus, sidebar, status)         │
 │  state.rs     view-model: history, listing generation, selection, banner           │
 │  ui.rs theme.rs assets.rs   widgets, design tokens, embedded SVG icons             │
 │  settings.rs  TOML settings (safe defaults)    diagnostics.rs  logs + crash reports│
@@ -25,7 +26,8 @@ the UI depends on the adapters and the core, and the core depends on nothing pro
 ┌─────────────▼──────────────────────────────────────────────────────────────────────┐
 │ crates/core  (pure domain, no I/O, no UI)                                          │
 │  entry (Entry, EntryKind) · sort (SortSpec, natural_cmp) · query (Query parser)    │
-│  name (Windows name rules) · error (UserError, describe_io_error) · format (sizes) │
+│  name (Windows name rules) · filetype (logos/badges) · group (group-by)            │
+│  error (UserError, describe_io_error) · format (sizes)                            │
 └────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -65,16 +67,44 @@ history, and error wording) are covered by fast unit tests that never open a win
 
 ### File operations
 
-1. A user action (key or click) calls a method such as `delete_selected`.
+1. A user action (key or click) calls a method such as `delete_selected`. Delete first sets
+   `confirm_delete`, which draws the modal; the actual work starts only from
+   `confirm_delete`.
 2. `Explorer::run_op` moves the blocking work to the background executor.
 3. On success, the `done` closure updates state (for example, selects a new folder and starts rename).
 4. On failure, `report_op` converts the `OpError` to a `UserError` for the banner.
 5. Either way the listing is refreshed, so the UI always shows what is on disk.
 
+The Recycle Bin is reached through COM. GPUI's worker threads may already be in a
+multi-threaded apartment, so `trash` is configured with `coinit_multithreaded` rather than its
+default single-threaded mode; otherwise `CoInitializeEx` fails with `RPC_E_CHANGED_MODE` and
+panics. File-type logos live under `crates/app/assets/icons/brand/` and are compiled in with
+`include_bytes!`, then drawn through `img()` (not `svg()`), which preserves their colours.
+
+### Devices
+
+A 3-second timer task re-runs `vexlore_fs::list_drives` on the background executor. When the
+set of drive paths changes, `sync_drives` updates the sidebar and, if the user is on **This
+PC**, replaces the visible rows in place. Selection is cleared only when the set actually
+changes, so idle polls never disturb the view.
+
+### Views, sorting and grouping
+
+1. `ExplorerState::rows()` returns the filtered listing. `arrange` in `vexlore-core::group`
+   sorts it and, when grouping is on, splits it into headed sections.
+2. `explorer::content::Layout` turns that into virtualised lines: one line per row in
+   Details and List, or one line per run of cells in the icon and tile views. `Line::Items`
+   stores a range, so a line is cheap to describe and only visible lines are drawn.
+3. `ViewMode` supplies the line height, cell size and icon scale. `columns_for` decides how
+   many cells fit the current width.
+4. The layout is cached by a `LayoutKey` (location, generation, sort, group, view, width), so
+   scrolling and selection changes do not rebuild it.
+
 ### Settings
 
-`settings::load()` runs once at start. Changes (hidden files, sort) save through
-`persist_settings` on a background thread, using a temporary file and a rename.
+`settings::load()` runs once at start. Changes (hidden files, sort, group, view, theme,
+column widths, sidebar state) save through `persist_settings` on a background thread, using
+a temporary file and a rename.
 
 ## Threading model
 
@@ -83,7 +113,7 @@ history, and error wording) are covered by fast unit tests that never open a win
 | UI (GPUI main thread) | Rendering, input, state changes. Never blocks on I/O. |
 | GPUI background executor | Directory listings, drive probing, file operations, settings writes |
 | `vexlore-search` thread (one per search) | Filesystem walk and matching |
-| Timer tasks | 30 ms search polling; cancelled by dropping the search |
+| Timer tasks | 30 ms search polling; 3 s drive re-probe; cancelled by dropping the task |
 
 ## Errors and resilience
 
