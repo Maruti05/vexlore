@@ -23,7 +23,7 @@ use crate::ui::{
 
 const TOOLBAR_H: f32 = 52.;
 const COMMAND_BAR_H: f32 = 42.;
-const DROPDOWN_W: f32 = 150.;
+const DROPDOWN_W: f32 = 40.;
 const DROPDOWN_GAP: f32 = 4.;
 const MENU_PANEL_W: f32 = 200.;
 const SIDEBAR_NARROW: f32 = 120.;
@@ -55,14 +55,24 @@ impl Explorer {
                 p,
                 "toggle-sidebar",
                 "panel-left",
+                "Toggle sidebar (Ctrl+B)",
                 true,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_sidebar(cx)),
+            ))
+            .child(icon_button(
+                p,
+                "theme-toggle",
+                theme_icon,
+                &format!("{} · click to change", theme_name(self.theme_mode)),
+                true,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_theme(cx)),
             ))
             .child(div().w(px(6.)))
             .child(icon_button(
                 p,
                 "nav-back",
                 "arrow-left",
+                "Back (Alt+Left)",
                 self.state.can_go_back(),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.go_back(cx)),
             ))
@@ -70,6 +80,7 @@ impl Explorer {
                 p,
                 "nav-forward",
                 "arrow-right",
+                "Forward (Alt+Right)",
                 self.state.can_go_forward(),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.go_forward(cx)),
             ))
@@ -77,6 +88,7 @@ impl Explorer {
                 p,
                 "nav-up",
                 "arrow-up",
+                "Up one folder (Backspace)",
                 can_go_up,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.go_up(cx)),
             ))
@@ -84,18 +96,12 @@ impl Explorer {
                 p,
                 "nav-refresh",
                 "refresh-cw",
+                "Refresh (F5)",
                 true,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)),
             ))
             .child(div().w(px(8.)))
             .child(self.render_address(p, cx))
-            .child(icon_button(
-                p,
-                "theme-toggle",
-                theme_icon,
-                true,
-                cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_theme(cx)),
-            ))
             .child(self.render_search_box(p, cx))
     }
 
@@ -124,7 +130,7 @@ impl Explorer {
                 p,
                 "cmd-new",
                 "folder-plus",
-                "New",
+                "New folder (Ctrl+Shift+N)",
                 in_folder,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.new_folder(cx)),
             ))
@@ -133,7 +139,7 @@ impl Explorer {
                 p,
                 "cmd-cut",
                 "scissors",
-                "Cut",
+                "Cut (Ctrl+X)",
                 has_selection,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.copy_selected(true);
@@ -144,7 +150,7 @@ impl Explorer {
                 p,
                 "cmd-copy",
                 "copy",
-                "Copy",
+                "Copy (Ctrl+C)",
                 has_selection,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.copy_selected(false);
@@ -155,7 +161,7 @@ impl Explorer {
                 p,
                 "cmd-paste",
                 "clipboard",
-                "Paste",
+                "Paste (Ctrl+V)",
                 can_paste,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.paste(cx)),
             ))
@@ -163,7 +169,7 @@ impl Explorer {
                 p,
                 "cmd-rename",
                 "pencil",
-                "Rename",
+                "Rename (F2)",
                 single,
                 cx.listener(|this, _: &ClickEvent, window, cx| {
                     window.focus(&this.focus);
@@ -174,7 +180,7 @@ impl Explorer {
                 p,
                 "cmd-delete",
                 "trash",
-                "Delete",
+                "Delete to Recycle Bin (Del)",
                 has_selection,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.delete_selected(cx)),
             ))
@@ -183,7 +189,7 @@ impl Explorer {
                 p,
                 "cmd-copy-path",
                 "link",
-                "Copy path",
+                "Copy full path (Ctrl+Shift+C)",
                 has_selection,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.copy_path(cx)),
             ))
@@ -192,7 +198,7 @@ impl Explorer {
                 p,
                 "cmd-checksums",
                 "hash",
-                "Checksums",
+                "Checksums (SHA-256 and MD5)",
                 single_file,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.open_checksum_dialog(cx)),
             ))
@@ -200,7 +206,7 @@ impl Explorer {
                 p,
                 "cmd-terminal",
                 "terminal",
-                "Terminal",
+                "Terminal pane (Ctrl+`)",
                 true,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_terminal(cx)),
             ))
@@ -230,7 +236,6 @@ impl Explorer {
             icon_name,
             &label,
             self.open_menu == Some(menu),
-            DROPDOWN_W,
             cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu, cx)),
         )
     }
@@ -611,6 +616,7 @@ impl Explorer {
                 p,
                 "banner-dismiss",
                 "x",
+                "Dismiss message",
                 true,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.state.error = None;
@@ -891,6 +897,14 @@ pub(super) fn dialog_button(
         .hover(move |style| style.bg(rgb(hover)))
         .child(label.to_owned())
         .on_click(on_click)
+}
+
+fn theme_name(mode: ThemeMode) -> &'static str {
+    match mode {
+        ThemeMode::System => "System theme",
+        ThemeMode::Light => "Light theme",
+        ThemeMode::Dark => "Dark theme",
+    }
 }
 
 fn sort_key_label(key: SortKey) -> &'static str {

@@ -436,6 +436,7 @@ impl Explorer {
                 p,
                 "terminal-restart",
                 "refresh-cw",
+                "Restart shell",
                 true,
                 cx.listener(|this, _, _, cx| this.restart_terminal(cx)),
             ))
@@ -443,6 +444,7 @@ impl Explorer {
                 p,
                 "terminal-close",
                 "x",
+                "Close terminal pane",
                 true,
                 cx.listener(|this, _, _, cx| this.toggle_terminal(cx)),
             ));

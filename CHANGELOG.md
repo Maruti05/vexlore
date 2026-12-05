@@ -50,6 +50,8 @@ All notable changes are documented here. The format follows
 - The search box no longer echoes the text being typed into the address bar or a rename.
 
 ### Changed
+- The toolbars are icon-only now. Hovering any button shows a tooltip with the action and
+  its keyboard shortcut, and the theme switcher sits next to the sidebar toggle.
 - Smaller release binary: LTO, one codegen unit, no debug info, and a slimmer logging stack.
 
 ## [0.1.0] - 2026-12-04

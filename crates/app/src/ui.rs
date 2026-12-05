@@ -2,8 +2,8 @@
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FontWeight, MouseButton, ObjectFit, Stateful, StyledImage,
-    Svg, Window, div, img, px, rgb, svg,
+    AnyElement, AnyView, App, AppContext, ClickEvent, Div, FontWeight, MouseButton, ObjectFit,
+    Render, Stateful, StyledImage, Svg, Window, div, img, px, rgb, svg,
 };
 use vexlore_core::filetype::{brand_icon, style_for};
 use vexlore_core::{Entry, EntryKind};
@@ -21,13 +21,47 @@ pub fn icon(name: &str, color: u32, size: f32) -> Svg {
         .text_color(rgb(color))
 }
 
+/// A compact text tooltip shown after resting on a control.
+struct Tip {
+    p: Palette,
+    text: String,
+}
+
+impl Render for Tip {
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_2()
+            .py_1()
+            .rounded_md()
+            .bg(rgb(self.p.surface))
+            .border_1()
+            .border_color(rgb(self.p.border))
+            .text_xs()
+            .text_color(rgb(self.p.text))
+            .whitespace_nowrap()
+            .child(self.text.clone())
+    }
+}
+
+/// Builds the closure `Div::tooltip` expects, so every control can share the
+/// same compact style without repeating the view definition.
+fn tip(p: Palette, text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + use<> {
+    let text = text.to_owned();
+    move |_window, cx| {
+        let text = text.clone();
+        cx.new(|_| Tip { p, text }).into()
+    }
+}
+
 /// Square, hover-highlighted button that shows only an icon.
-/// Disabled buttons are dimmed and ignore clicks.
+/// `tooltip_text` appears on hover, so icon-only controls stay understandable.
+/// Disabled buttons are dimmed, ignore clicks, and still explain themselves.
 #[must_use]
 pub fn icon_button(
     p: Palette,
     id: impl Into<gpui::ElementId>,
     name: &str,
+    tooltip_text: &str,
     enabled: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
@@ -40,6 +74,7 @@ pub fn icon_button(
         .w(px(32.))
         .h(px(32.))
         .rounded_md()
+        .tooltip(tip(p, tooltip_text))
         .child(icon(name, if enabled { p.icon } else { p.text_dim }, 16.));
     if enabled {
         base.cursor_pointer().hover(|style| style.bg(rgb(p.hover))).on_click(on_click)
@@ -48,13 +83,14 @@ pub fn icon_button(
     }
 }
 
-/// Icon + label button for the command bar. Disabled buttons are dimmed.
+/// Icon button for the command bar. `tooltip_text` is shown on hover and
+/// usually includes the keyboard shortcut.
 #[must_use]
 pub fn command_button(
     p: Palette,
     id: impl Into<gpui::ElementId>,
     name: &str,
-    label: &str,
+    tooltip_text: &str,
     enabled: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
@@ -63,14 +99,12 @@ pub fn command_button(
         .flex()
         .flex_none()
         .items_center()
-        .gap_2()
+        .justify_center()
+        .w(px(32.))
         .h(px(32.))
-        .px_2()
         .rounded_md()
-        .text_sm()
-        .text_color(rgb(if enabled { p.text } else { p.text_dim }))
-        .child(icon(name, if enabled { p.icon } else { p.text_dim }, 16.))
-        .child(label.to_owned());
+        .tooltip(tip(p, tooltip_text))
+        .child(icon(name, if enabled { p.icon } else { p.text_dim }, 16.));
     if enabled {
         base.cursor_pointer().hover(|style| style.bg(rgb(p.hover))).on_click(on_click)
     } else {
@@ -78,16 +112,15 @@ pub fn command_button(
     }
 }
 
-/// Command-bar dropdown ("Sort", "Group by", "View"). Its mouse-down stops
-/// propagation so the menu's click-outside handler does not close it first.
+/// Icon-only command-bar dropdown. The small chevron marks it as a menu and
+/// the tooltip names the current choice.
 #[must_use]
 pub fn dropdown_button(
     p: Palette,
     id: impl Into<gpui::ElementId>,
     name: &str,
-    label: &str,
+    tooltip_text: &str,
     open: bool,
-    width: f32,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
     div()
@@ -95,31 +128,21 @@ pub fn dropdown_button(
         .flex()
         .flex_none()
         .items_center()
-        .justify_between()
-        .gap_2()
-        .w(px(width))
+        .justify_center()
+        .gap_1()
+        .w(px(40.))
         .h(px(32.))
-        .px_2()
         .rounded_md()
-        .text_sm()
         .cursor_pointer()
+        .tooltip(tip(p, tooltip_text))
         .bg(rgb(if open { p.selected } else { p.surface }))
         .border_1()
-        .border_color(rgb(if open { p.accent } else { p.border }))
+        .border_color(rgb(if open { p.accent } else { p.surface }))
         .hover(|style| style.bg(rgb(p.hover)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(on_click)
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .min_w_0()
-                .overflow_hidden()
-                .child(icon(name, p.icon, 16.))
-                .child(div().whitespace_nowrap().child(label.to_owned())),
-        )
-        .child(icon("chevron-down", p.text_muted, 12.))
+        .child(icon(name, p.icon, 16.))
+        .child(icon("chevron-down", p.text_muted, 10.))
 }
 
 /// One row in a dropdown menu. `checked` shows a tick on the left.

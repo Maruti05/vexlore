@@ -376,6 +376,7 @@ fn checksum_row(
             p,
             ("copy-checksum", usize::from(matches!(algorithm, Algorithm::Md5))),
             "copy",
+            if matches!(algorithm, Algorithm::Md5) { "Copy MD5" } else { "Copy SHA-256" },
             true,
             cx.listener(move |this, _: &ClickEvent, _, cx| this.copy_checksum(algorithm, cx)),
         ))

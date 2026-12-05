@@ -20,7 +20,8 @@ There are two rows above the file list.
 The **navigation row** has the sidebar toggle, Back, Forward, Up and Refresh, the address
 bar, a theme button and the search box.
 
-The **command row** puts the common file actions within reach:
+The **command row** puts the common file actions within reach. Every button shows only
+an icon; hover it to see the action and its keyboard shortcut in a tooltip.
 
 | Button | What it does |
 |--------|--------------|
