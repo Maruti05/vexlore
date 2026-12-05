@@ -58,6 +58,17 @@ says so, and the back button still works.
    Saves are atomic (write a temp file, then rename).
 7. **Search is contained.** The worker runs in `catch_unwind`. A panic becomes
    `SearchEvent::Failed`, which shows a warning and keeps the partial results.
+8. **A busy hotkey never blocks the app.** If `global-hotkey` cannot register
+   Ctrl + Alt + Space, Vexlore keeps the in-app shortcut and explains the conflict in the
+   status bar. Dropping the manager is clean.
+9. **A missing shell is a message, not a crash.** WSL without a distribution or Git Bash
+   without Git for Windows produces a warning; the pane stays closed and browsing continues.
+10. **Checksums and ZIP compression fail inside their dialogs.** A read error or a locked
+    destination shows the reason in the dialog or status bar; no partial `name.zip` is left
+    behind (`discard_failed_archive`).
+11. **The terminal cannot stall the UI.** PTY reads happen on a dedicated thread, the parser
+    is fed from a 33 ms poll, and a dead child marks the session as exited instead of
+    panicking.
 
 ## Panics
 

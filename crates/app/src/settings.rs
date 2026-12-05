@@ -63,6 +63,41 @@ impl ViewMode {
     }
 }
 
+/// The shell used by the built-in terminal pane.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ShellKind {
+    #[default]
+    PowerShell,
+    Cmd,
+    Wsl,
+    GitBash,
+}
+
+impl ShellKind {
+    pub const ALL: [Self; 4] = [Self::PowerShell, Self::Cmd, Self::Wsl, Self::GitBash];
+
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PowerShell => "PowerShell",
+            Self::Cmd => "Command Prompt",
+            Self::Wsl => "WSL",
+            Self::GitBash => "Git Bash",
+        }
+    }
+
+    #[must_use]
+    pub fn short_label(self) -> &'static str {
+        match self {
+            Self::PowerShell => "PowerShell",
+            Self::Cmd => "CMD",
+            Self::Wsl => "WSL",
+            Self::GitBash => "Git Bash",
+        }
+    }
+}
+
 /// Widths in logical pixels of the fixed columns. The filler column takes the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -89,6 +124,10 @@ pub struct Settings {
     pub sidebar_collapsed: bool,
     pub view: ViewMode,
     pub group_by: GroupBy,
+    /// Folders the user pinned to the sidebar with the context menu.
+    pub pinned: Vec<PathBuf>,
+    /// Last shell chosen for the built-in terminal.
+    pub terminal_shell: ShellKind,
 }
 
 #[must_use]

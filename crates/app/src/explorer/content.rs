@@ -12,8 +12,8 @@ use std::time::SystemTime;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, Stateful, Window, div, px, rgb,
-    rgba, uniform_list,
+    AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful,
+    Window, div, px, rgb, rgba, uniform_list,
 };
 use vexlore_core::format::{human_size, human_time};
 use vexlore_core::{Entry, GroupBy, Query};
@@ -315,6 +315,7 @@ fn details_row(
                 .child(if entry.is_dir() { "—".to_owned() } else { human_size(entry.size) }),
         )
         .child(div().flex_1())
+        .on_mouse_down(MouseButton::Right, context_on_right_click(view.clone(), index))
         .on_click(select_on_click(view, index))
 }
 
@@ -432,6 +433,7 @@ fn tile(
         .when(selected, |d| d.bg(rgb(p.selected)))
         .hover(|s| s.bg(rgb(p.hover)))
         .child(body)
+        .on_mouse_down(MouseButton::Right, context_on_right_click(view.clone(), index))
         .on_click(select_on_click(view, index))
 }
 
@@ -478,7 +480,26 @@ fn select_on_click(
         let double = event.click_count() >= 2;
         view.update(cx, |this, cx| {
             window.focus(&this.focus);
+            this.terminal_focused = false;
             this.click_row(index, double, modifiers.control, modifiers.shift, cx);
+        });
+    }
+}
+
+/// Right-clicking a row opens the context menu at the pointer and leaves an
+/// existing multi-selection alone, matching Windows Explorer.
+fn context_on_right_click(
+    view: Entity<Explorer>,
+    index: usize,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        cx.stop_propagation();
+        let x = f32::from(event.position.x);
+        let y = f32::from(event.position.y);
+        view.update(cx, |this, cx| {
+            window.focus(&this.focus);
+            this.terminal_focused = false;
+            this.open_context_menu(Some(index), x, y, cx);
         });
     }
 }

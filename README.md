@@ -6,8 +6,9 @@ Vexlore opens large folders quickly, filters as you type, and keeps the everyday
 actions (copy, move, rename, delete to the Recycle Bin) one keystroke away.
 It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework from the Zed project.
 
-> Status: **0.1.0 (early release).** Core browsing, search and file operations work.
-> Tabs, dual-pane, preview, thumbnails and the NTFS fast indexer are on the roadmap
+> Status: **0.1.0 (early release).** Core browsing, search, file operations, the right-click
+> menu, quick search, the terminal pane and checksums work. Tabs, dual-pane, preview,
+> thumbnails and the NTFS fast indexer are on the roadmap
 > (see [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 ## Features
@@ -17,7 +18,14 @@ It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework fr
 - Per-file-type official logos in full colour: Python, Rust, Java, Dart/Flutter, TypeScript,
   React, Go, C/C++, PDF, Word, images, media, archives and more, with badge fallbacks.
 - Sort by name, date, type or size, and group by type, date or size with pinned headings.
-- A command toolbar for New, Cut, Copy, Paste, Rename, Delete and Copy path.
+- A command toolbar for New, Cut, Copy, Paste, Rename, Delete, Copy path, Checksums and a
+  built-in terminal.
+- Native-style right-click menus with Open with, Send to, Compress to ZIP, Checksums,
+  Verify last copy, Pin to sidebar, Share and Properties.
+- Quick search from anywhere: **Ctrl + Alt + Space** opens a search overlay over any
+  application; **Ctrl + Space** does the same inside Vexlore.
+- Built-in terminal pane (PowerShell, CMD, WSL or Git Bash) that starts in the current folder.
+- SHA-256 and MD5 checksums for any file, plus "Verify last copy" after a paste.
 - Windows-style in-place rename: F2 selects the current name so typing replaces it.
 - Delete asks for confirmation before anything goes to the Recycle Bin.
 - USB drives and SD cards appear automatically when plugged in.

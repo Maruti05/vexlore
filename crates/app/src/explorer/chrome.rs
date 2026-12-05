@@ -107,6 +107,7 @@ impl Explorer {
     ) -> impl IntoElement + use<> {
         let has_selection = !self.state.selected.is_empty();
         let single = self.state.selected.len() == 1;
+        let single_file = self.state.single_selected().is_some_and(|entry| !entry.is_dir());
         let in_folder = matches!(self.state.location, Location::Folder(_));
         let can_paste = in_folder && self.clipboard.is_some();
 
@@ -185,6 +186,23 @@ impl Explorer {
                 "Copy path",
                 has_selection,
                 cx.listener(|this, _: &ClickEvent, _, cx| this.copy_path(cx)),
+            ))
+            .child(vertical_divider(p))
+            .child(command_button(
+                p,
+                "cmd-checksums",
+                "hash",
+                "Checksums",
+                single_file,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.open_checksum_dialog(cx)),
+            ))
+            .child(command_button(
+                p,
+                "cmd-terminal",
+                "terminal",
+                "Terminal",
+                true,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_terminal(cx)),
             ))
             .child(div().flex_1())
             .child(self.dropdown(p, Menu::Sort, "menu-sort", cx))
@@ -456,6 +474,23 @@ impl Explorer {
                 cx,
             ));
         }
+        if !self.pinned.is_empty() {
+            sidebar = sidebar.child(section_or_divider(p, "Pinned", narrow));
+            for (index, path) in self.pinned.iter().enumerate() {
+                let label = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                sidebar = sidebar.child(self.sidebar_item(
+                    p,
+                    ("pinned", index),
+                    &label,
+                    "pin",
+                    Location::Folder(path.clone()),
+                    cx,
+                ));
+            }
+        }
         sidebar = sidebar.child(section_or_divider(p, "Devices", narrow)).child(self.sidebar_item(
             p,
             ("this-pc", 0),
@@ -513,7 +548,20 @@ impl Explorer {
         layout: Arc<Layout>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let mut main = div().flex().flex_col().flex_1().min_w_0().h_full().overflow_hidden();
+        let mut main =
+            div().flex().flex_col().flex_1().min_w_0().h_full().overflow_hidden().on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                    window.focus(&this.focus);
+                    this.terminal_focused = false;
+                    this.open_context_menu(
+                        None,
+                        f32::from(event.position.x),
+                        f32::from(event.position.y),
+                        cx,
+                    );
+                }),
+            );
         if let Some(error) = &self.state.error {
             main = main.child(Self::render_banner(p, error, cx));
         }
@@ -819,7 +867,7 @@ fn separator(p: Palette) -> AnyElement {
 
 /// A text button for dialogs. `danger` paints the destructive action in the
 /// danger colour so the safe choice (Cancel) stays visually secondary.
-fn dialog_button(
+pub(super) fn dialog_button(
     p: Palette,
     id: &'static str,
     label: &str,

@@ -7,6 +7,18 @@ All notable changes are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Right-click context menu for files, folders, multi-selections and empty space: Open,
+  Open with, Cut/Copy/Paste, Rename, Delete, Send to (Desktop/Documents), Compress to ZIP,
+  Checksums, Verify last copy, Pin to sidebar, Share, Properties, Copy path and terminal
+  actions.
+- Global quick search: **Ctrl + Alt + Space** brings Vexlore forward and opens a streaming
+  search overlay from any application; **Ctrl + Space** works inside the app.
+- Built-in terminal pane with PowerShell, CMD, WSL and Git Bash tabs, starting in the
+  current folder, with ANSI colours and persisted shell choice.
+- SHA-256 and MD5 checksum dialog with copy buttons, and **Verify last copy** which compares
+  pasted files against their sources.
+- ZIP compression via **Compress to ZIP**, with unique names and folder-tree support.
+- Pin any folder to a new **Pinned** sidebar section; the list is saved in settings.
 - Official full-colour brand logos for file types (Python, Rust, Java, Dart/Flutter,
   TypeScript, React, Go, C/C++, HTML/CSS, Markdown, PDF, Office, images, media, archives and
   more), from Material Icon Theme (MIT). Types without a logo keep a coloured badge.

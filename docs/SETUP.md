@@ -52,10 +52,22 @@ cargo build -p vexlore
 
 To make it permanent, add the same `CARGO_TARGET_DIR` value to your user environment variables.
 
-## 5. Run the tests
+## 5. Optional shells for the built-in terminal
+
+The terminal pane always offers PowerShell and CMD. Two more tabs appear when the tools are
+installed:
+
+- **WSL** — install a distribution with `wsl --install` (Windows 11 or Windows 10 21H2+).
+- **Git Bash** — install [Git for Windows](https://git-scm.com/download/win). Vexlore looks
+  in `%ProgramFiles%\Git\bin\bash.exe`, `%ProgramFiles(x86)%\Git\bin\bash.exe` and
+  `%LOCALAPPDATA%\Programs\Git\bin\bash.exe`.
+
+If a shell is missing, choosing it shows a calm message and the other shells keep working.
+
+## 6. Run the tests
 
 ```powershell
-cargo test --workspace          # 37 unit and integration tests, no GUI needed
+cargo test --workspace          # 61 unit and integration tests, no GUI needed
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets
 ```
@@ -63,7 +75,11 @@ cargo clippy --workspace --all-targets
 The pure crates (`vexlore-core`, `vexlore-fs`, `vexlore-search`) test without a display.
 Running the `vexlore` binary needs a desktop session.
 
-## 6. Regenerate icons (optional)
+The global quick-search hotkey is **Ctrl + Alt + Space**. If another application already
+owns it, Vexlore reports that in the status bar and **Ctrl + Space** still works inside the
+app.
+
+## 7. Regenerate icons (optional)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\generate-icons.ps1
@@ -72,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File scripts\generate-icons.ps1
 This rewrites `crates\app\assets\icon.ico` and the Store tiles in `packaging\msix\Assets\`.
 Run it after changing the logo, then rebuild.
 
-## 7. Release builds and packages
+## 8. Release builds and packages
 
 ```powershell
 cargo build --release -p vexlore
@@ -83,7 +99,7 @@ cargo build --release -p vexlore
 
 Outputs go to `dist\`. See [PUBLISHING.md](PUBLISHING.md) for signing and store submission.
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Symptom | Fix |
 |---------|-----|

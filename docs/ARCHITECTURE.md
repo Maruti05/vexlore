@@ -88,6 +88,64 @@ set of drive paths changes, `sync_drives` updates the sidebar and, if the user i
 PC**, replaces the visible rows in place. Selection is cleared only when the set actually
 changes, so idle polls never disturb the view.
 
+### Context menu
+
+`explorer/context.rs` keeps a `ContextMenu { x, y, target, submenu, pinned }` on the view.
+Right-clicking a row calls `open_context_menu(Some(index), ...)`; right-clicking empty space
+passes `None`. Clicking an unselected row selects it first, but right-clicking inside an
+existing multi-selection leaves the selection alone, matching Explorer.
+
+The menu is drawn in-app rather than through `IContextMenu` (the raw COM interface needs
+`unsafe`, which the workspace forbids). Every item maps to a real action:
+
+- Open with → `rundll32.exe shell32.dll,OpenAs_RunDLL`.
+- Share / Properties → a hidden PowerShell process calls the shell verb through
+  `Shell.Application`; the path and verb travel in environment variables so a file name can
+  never become command text.
+- Compress to ZIP → `vexlore_fs::archive::compress_to_zip` (the `zip` crate).
+- Pin → a persisted `Vec<PathBuf>` rendered as the sidebar's **Pinned** section.
+- Send to → `ops::copy_into` into Desktop or Documents.
+
+The panel is positioned at the pointer, then clamped against the window so it never runs off
+the bottom; secondary rows live in a submenu. Escape and a left click elsewhere close it.
+
+### Quick search overlay
+
+`explorer/quick.rs` registers the system-wide hotkey with `global-hotkey` from the main
+thread (the same thread that pumps Win32 messages). A background task polls
+`GlobalHotKeyEvent::receiver()`; on a press it activates the window and calls
+`open_quick_search`.
+
+The overlay is the same streaming search used by the main search box: each keystroke
+cancels the previous `SearchHandle`, parses the query and starts a new walk rooted at the
+current folder (or the home folder on This PC). Results arrive in batches and are drawn as
+a centred panel with arrow-key selection; Enter navigates to the parent folder and selects
+the match. If registration fails, the status bar explains why and the in-app Ctrl + Space
+shortcut still works.
+
+### Terminal pane
+
+`explorer/terminal.rs` owns an optional `Terminal`: a `portable-pty` ConPTY session, a
+reader thread that forwards bytes over an `mpsc` channel, and a `vt100::Parser`. A UI task
+polls every 33 ms, feeds bytes to the parser and resizes the PTY when the pane changes size.
+Rendering walks the parsed screen and groups adjacent cells with the same colours into
+runs, so ANSI output (including PowerShell, CMD and Git Bash prompts) is drawn as coloured
+text.
+
+One ConPTY detail matters: `cmd.exe` and PowerShell send `ESC[6n` (a cursor-position
+report) and wait for an answer before drawing their prompt. `Terminal::answer_cursor_query`
+replies with `ESC[row;colR`; without it the pane would stay black. The shell choices are
+PowerShell, CMD, WSL and Git Bash; the last choice is persisted.
+
+### Checksums and verify copy
+
+Hashing lives in `vexlore-fs/src/hash.rs`: `hash_file` streams the file once through both
+SHA-256 and MD5 and returns a `Checksums` value. The dialog opens immediately and hashes on
+the background executor, so a slow disk never blocks the UI.
+
+The clipboard remembers the source/destination pairs from the last Vexlore paste. **Verify
+last copy** hashes both sides with SHA-256 and reports Match, Mismatch or Failed per file.
+
 ### Views, sorting and grouping
 
 1. `ExplorerState::rows()` returns the filtered listing. `arrange` in `vexlore-core::group`
@@ -103,8 +161,8 @@ changes, so idle polls never disturb the view.
 ### Settings
 
 `settings::load()` runs once at start. Changes (hidden files, sort, group, view, theme,
-column widths, sidebar state) save through `persist_settings` on a background thread, using
-a temporary file and a rename.
+column widths, sidebar state, pinned folders and the terminal shell) save through
+`persist_settings` on a background thread, using a temporary file and a rename.
 
 ## Threading model
 

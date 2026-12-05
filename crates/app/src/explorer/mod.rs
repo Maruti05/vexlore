@@ -9,6 +9,10 @@
 
 mod chrome;
 mod content;
+mod context;
+mod dialogs;
+mod quick;
+mod terminal;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -17,9 +21,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui::prelude::*;
 use gpui::{
-    ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Render, ScrollStrategy, Subscription, UniformListScrollHandle, Window,
-    WindowAppearance, div, rgb,
+    AnyWindowHandle, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, ScrollStrategy, Subscription,
+    UniformListScrollHandle, Window, WindowAppearance, div, rgb,
 };
 use vexlore_core::error::{Severity, UserError, describe_io_error};
 use vexlore_core::{Entry, GroupBy, Query, SortKey, SortSpec};
@@ -29,7 +33,7 @@ use vexlore_fs::shell;
 use vexlore_search::{SearchEvent, SearchHandle, SearchRequest};
 
 use self::content::Layout;
-use crate::settings::{self, ColumnWidths, Settings, ThemeMode, ViewMode};
+use crate::settings::{self, ColumnWidths, Settings, ShellKind, ThemeMode, ViewMode};
 use crate::state::{ExplorerState, Location};
 use crate::theme::{self, Palette};
 
@@ -42,6 +46,16 @@ const SIDEBAR_ANIM: Duration = Duration::from_millis(220);
 const ANIM_FRAME: Duration = Duration::from_millis(12);
 /// How often drives are re-probed so USB sticks and SD cards appear on their own.
 const DEVICE_POLL: Duration = Duration::from_secs(3);
+
+/// The text a keystroke inserts into a text field.
+///
+/// GPUI reports the space bar as the named key `space` without a `key_char`,
+/// so it needs an explicit fallback; letters and symbols arrive in `key_char`.
+fn typed_text<'a>(key: &str, key_char: Option<&'a str>, command: bool) -> Option<&'a str> {
+    key_char
+        .filter(|text| !text.is_empty() && text.chars().all(|c| !c.is_control()))
+        .or_else(|| (key == "space" && !command).then_some(" "))
+}
 
 /// Which text field currently receives typed characters.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,6 +153,26 @@ pub struct Explorer {
     last_cursor: Option<usize>,
     /// Paths waiting for the user to confirm a delete.
     confirm_delete: Option<Vec<PathBuf>>,
+    /// Four standout additions: context menu, quick search, terminal, checksums.
+    context_menu: Option<context::ContextMenu>,
+    last_copy: Option<Vec<dialogs::CopyPair>>,
+    checksum: Option<dialogs::ChecksumDialog>,
+    verify: Option<dialogs::VerifyDialog>,
+    terminal: Option<terminal::Terminal>,
+    terminal_shell: ShellKind,
+    terminal_focused: bool,
+    terminal_height: f32,
+    terminal_gen: u64,
+    quick_search: Option<quick::QuickSearch>,
+    pinned: Vec<PathBuf>,
+    /// Kept alive for the lifetime of the view so the hotkey stays registered.
+    #[allow(dead_code)]
+    hotkey_manager: Option<global_hotkey::GlobalHotKeyManager>,
+    hotkey: Option<global_hotkey::hotkey::HotKey>,
+    hotkey_watch: bool,
+    window_handle: Option<AnyWindowHandle>,
+    viewport_w: f32,
+    viewport_h: f32,
 }
 
 impl Explorer {
@@ -146,6 +180,8 @@ impl Explorer {
         let settings = settings::load();
         let sidebar_width =
             if settings.sidebar_collapsed { SIDEBAR_COLLAPSED } else { SIDEBAR_EXPANDED };
+        // Must run on the thread that pumps Windows messages (the main thread).
+        let (hotkey_manager, hotkey, hotkey_error) = Self::install_hotkey();
         let mut this = Self {
             focus: cx.focus_handle(),
             state: ExplorerState::new(settings.sort, settings.show_hidden, settings.group_by),
@@ -176,9 +212,29 @@ impl Explorer {
             pending_scroll: false,
             last_cursor: None,
             confirm_delete: None,
+            context_menu: None,
+            last_copy: None,
+            checksum: None,
+            verify: None,
+            terminal: None,
+            terminal_shell: settings.terminal_shell,
+            terminal_focused: false,
+            terminal_height: 260.,
+            terminal_gen: 0,
+            quick_search: None,
+            pinned: settings.pinned.clone(),
+            hotkey_manager,
+            hotkey,
+            hotkey_watch: false,
+            window_handle: None,
+            viewport_w: 1200.,
+            viewport_h: 780.,
         };
         let start = start.filter(|path| path.is_dir()).map_or(Location::ThisPc, Location::Folder);
         this.navigate(start, true, cx);
+        if let Some(message) = hotkey_error {
+            this.status = Some(message);
+        }
         Self::watch_devices(cx);
         this
     }
@@ -518,6 +574,8 @@ impl Explorer {
             sidebar_collapsed: self.sidebar_collapsed,
             view: self.view,
             group_by: self.state.group_by,
+            pinned: self.pinned.clone(),
+            terminal_shell: self.terminal_shell,
         };
         cx.background_executor()
             .spawn(async move {
@@ -871,18 +929,24 @@ impl Explorer {
         Self::run_op(
             "Paste",
             move || {
+                let mut pairs = Vec::new();
                 for path in &paths {
                     if cut {
                         ops::move_into(path, &dest)?;
                     } else {
-                        ops::copy_into(path, &dest)?;
+                        let target = ops::copy_into(path, &dest)?;
+                        if path.is_file() {
+                            pairs.push(dialogs::CopyPair { source: path.clone(), dest: target });
+                        }
                     }
                 }
-                Ok(paths.len())
+                Ok((paths.len(), pairs))
             },
-            move |this, count, _| {
+            move |this, (count, pairs), _| {
                 if cut {
                     this.clipboard = None;
+                } else if !pairs.is_empty() {
+                    this.last_copy = Some(pairs);
                 }
                 this.status = Some(format!("Pasted {count} item(s)"));
             },
@@ -967,10 +1031,7 @@ impl Explorer {
         let key = keystroke.key.as_str();
         let mods = keystroke.modifiers;
         let (ctrl, shift, alt) = (mods.control, mods.shift, mods.alt);
-        let typed = keystroke
-            .key_char
-            .as_deref()
-            .filter(|t| !t.is_empty() && t.chars().all(|c| !c.is_control()));
+        let typed = typed_text(key, keystroke.key_char.as_deref(), ctrl || mods.platform);
 
         if self.input.is_some() {
             self.on_key_in_input(key, ctrl || mods.platform, typed, cx);
@@ -984,6 +1045,42 @@ impl Explorer {
                 _ => {}
             }
             return;
+        }
+
+        if self.quick_search.is_some() && self.quick_key(key, ctrl, alt, typed, cx) {
+            cx.notify();
+            return;
+        }
+
+        if self.context_menu.is_some() && key == "escape" {
+            self.close_context_menu(cx);
+            return;
+        }
+
+        if self.checksum.is_some() && key == "escape" {
+            self.close_checksum_dialog(cx);
+            return;
+        }
+
+        if self.verify.is_some() && key == "escape" {
+            self.close_verify_dialog(cx);
+            return;
+        }
+
+        if self.terminal_focused && self.terminal.is_some() {
+            if ctrl && key == "`" {
+                self.toggle_terminal(cx);
+                return;
+            }
+            if key == "f6" {
+                self.terminal_focused = false;
+                self.status = Some("Focus moved to the file list".to_owned());
+                cx.notify();
+                return;
+            }
+            if self.send_terminal_key(event, cx) {
+                return;
+            }
         }
 
         if key == "escape" && self.open_menu.is_some() {
@@ -1111,6 +1208,14 @@ impl Explorer {
                 self.set_view(ViewMode::ALL[index], cx);
                 true
             }
+            ("space", true, false, false) => {
+                self.open_quick_search(cx);
+                true
+            }
+            ("`" | "backtick", true, _, _) => {
+                self.toggle_terminal(cx);
+                true
+            }
             _ => false,
         };
 
@@ -1162,7 +1267,14 @@ impl Explorer {
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette(window, cx);
+        let window: &Window = window;
         let viewport = window.viewport_size();
+        self.viewport_w = f32::from(viewport.width);
+        self.viewport_h = f32::from(viewport.height);
+        self.watch_hotkey(window, cx);
+        if self.terminal.is_some() {
+            self.poll_terminal();
+        }
         let available = f32::from(viewport.width) - self.sidebar_width - 24.;
         let columns = self.view.columns_for(available);
         self.grid_columns = columns;
@@ -1177,6 +1289,8 @@ impl Render for Explorer {
             self.pending_scroll = false;
             self.scroll_cursor_into_view(&layout);
         }
+        let terminal =
+            if self.terminal.is_some() { Some(self.render_terminal(p, cx)) } else { None };
 
         div()
             .track_focus(&self.focus)
@@ -1185,7 +1299,7 @@ impl Render for Explorer {
             }))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _window, cx| this.close_menu(cx)),
+                cx.listener(|this, _: &MouseDownEvent, _window, cx| this.close_overlays(cx)),
             )
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _window, cx| {
                 this.drag_resize(event, cx);
@@ -1211,9 +1325,14 @@ impl Render for Explorer {
                     .child(self.render_sidebar(p, cx))
                     .child(self.render_main(p, rows, layout, cx)),
             )
+            .children(terminal)
             .child(self.render_status(p))
             .children(self.render_menu(p, cx))
             .children(self.render_confirm(p, cx))
+            .children(self.render_context_menu(p, window, cx))
+            .children(self.render_checksum_dialog(p, cx))
+            .children(self.render_verify_dialog(p, cx))
+            .children(self.render_quick_search(p, window, cx))
     }
 }
 
@@ -1250,5 +1369,27 @@ fn theme_label(mode: ThemeMode) -> &'static str {
         ThemeMode::System => "follow Windows",
         ThemeMode::Light => "light",
         ThemeMode::Dark => "dark",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::typed_text;
+
+    #[test]
+    fn space_types_even_without_a_key_char() {
+        assert_eq!(typed_text("space", None, false), Some(" "));
+        assert_eq!(typed_text("space", Some(" "), false), Some(" "));
+    }
+
+    #[test]
+    fn command_keys_do_not_type() {
+        assert_eq!(typed_text("space", None, true), None);
+    }
+
+    #[test]
+    fn control_characters_are_ignored() {
+        assert_eq!(typed_text("a", Some("\u{1}"), false), None);
+        assert_eq!(typed_text("a", Some("a"), false), Some("a"));
     }
 }

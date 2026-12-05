@@ -24,6 +24,12 @@ A change must pass all of them before it can merge.
 | Read or change files on disk | `crates/fs` (blocking functions, return typed errors) |
 | Add a long-running scan that streams results | `crates/search` (or a new crate following the same pattern) |
 | Change what the user sees or how keys behave | `crates/app/src/explorer/` (view: `mod.rs` state/keys/actions, `content.rs` list, `chrome.rs` toolbars and menus) |
+| Change the right-click menu | `crates/app/src/explorer/context.rs` |
+| Change the quick-search overlay or global hotkey | `crates/app/src/explorer/quick.rs` |
+| Change the terminal pane or shell choices | `crates/app/src/explorer/terminal.rs` + `settings.rs` |
+| Change checksum or verify-copy dialogs | `crates/app/src/explorer/dialogs.rs` + `crates/fs/src/hash.rs` |
+| Change ZIP compression | `crates/fs/src/archive.rs` |
+| Change a shell verb (Open with, Share, Properties) | `crates/fs/src/shell.rs` |
 | Add a rule about navigation history or selection | `crates/app/src/state.rs` (testable, no GPUI) |
 | Add an icon | `crates/app/assets/icons/<name>.svg` + an entry in `crates/app/src/assets.rs` |
 | Add a file-type logo | Drop the SVG in `crates/app/assets/icons/brand/`, register `brand/<name>` in `assets.rs`, map extensions/names in `crates/core/src/filetype.rs` |
@@ -95,6 +101,14 @@ Manual checklist before a release:
   - `img("icons/brand/x.svg")` for full-colour file-type logos. `img` rasterises the SVG
     with `resvg` and keeps its fills; `svg()` would flatten everything to one colour.
   - `window.focus(&handle)` to route keyboard input to the root view.
+- Global hotkeys use `global-hotkey`. Create `GlobalHotKeyManager::new()` on the main thread
+  and keep the manager alive on the view; dropping it unregisters the hotkey. Poll
+  `GlobalHotKeyEvent::receiver().try_recv()` from a background task instead of blocking.
+- The terminal uses `portable-pty` (ConPTY) and `vt100`. ConPTY asks for a cursor position
+  with `ESC[6n` on startup; reply with `ESC[row;colR` or shells such as PowerShell wait
+  forever before drawing a prompt. `Terminal::answer_cursor_query` does this.
+- `Find` a menu item by element id in tests? GPUI has no widget tree access here, so test
+  the pure helpers (`Query`, `hash`, `archive`) and smoke-test the window manually.
 
 ## Debugging
 

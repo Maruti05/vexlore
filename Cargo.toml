@@ -40,6 +40,16 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 rfd = "0.15"
 
+# Feature crates: checksums, ZIP compression, global hotkey and an embedded terminal.
+# None of these link `unsafe` code into a workspace member; the lint applies to
+# crates/core, crates/fs, crates/search and crates/app only.
+sha2 = "0.10"
+md-5 = "0.10"
+zip = { version = "7", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+global-hotkey = "0.11"
+portable-pty = "0.9"
+vt100 = "0.18"
+
 # Logging and diagnostics
 tracing = "0.1"
 # Only the plain fmt layer: the env-filter feature pulls in the regex engine (size).

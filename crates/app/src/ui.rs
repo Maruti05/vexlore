@@ -147,6 +147,53 @@ pub fn menu_item(
         .on_click(on_click)
 }
 
+/// One row of the right-click context menu: icon, label and an optional shortcut.
+/// Disabled rows stay visible but are dimmed and ignore clicks.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn context_menu_item(
+    p: Palette,
+    id: impl Into<gpui::ElementId>,
+    name: &str,
+    label: &str,
+    shortcut: Option<&str>,
+    enabled: bool,
+    danger: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let color = if !enabled {
+        p.text_dim
+    } else if danger {
+        p.danger
+    } else {
+        p.text
+    };
+    let base = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap_2()
+        .h(px(28.))
+        .px_2()
+        .rounded_md()
+        .text_sm()
+        .text_color(rgb(color))
+        .child(icon(name, color, 15.))
+        .child(div().flex_1().min_w_0().whitespace_nowrap().child(label.to_owned()))
+        .child(
+            div()
+                .text_xs()
+                .text_color(rgb(p.text_dim))
+                .whitespace_nowrap()
+                .children(shortcut.map(str::to_owned)),
+        );
+    if enabled {
+        base.cursor_pointer().hover(|style| style.bg(rgb(p.hover))).on_click(on_click)
+    } else {
+        base.opacity(0.55)
+    }
+}
+
 /// Uppercase caption used above sidebar groups.
 #[must_use]
 pub fn section_label(p: Palette, text: &str) -> Div {

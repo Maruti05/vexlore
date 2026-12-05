@@ -21,10 +21,12 @@ Status follows the phases in the PRD (§3.1). Items marked ✅ are in version 0.
 - ✅ Sort and group menus (name, date, type, size); pinned group headings
 - ✅ Per-file-type badges, upgraded to official full-colour brand logos with badge fallback
 - ✅ In-place rename with the current name selected (Windows-style)
+- ✅ Built-in terminal pane (PowerShell, CMD, WSL, Git Bash)
+- ✅ SHA-256/MD5 checksums and verify-copy after a paste
 - ✅ Delete confirmation dialog
 - ✅ Automatic detection of removable drives (USB, SD cards)
 - ⬜ Native icons (`SHGetFileInfo`) and thumbnails for images and videos (FB-12)
-- ⬜ Context menu on right-click
+- ✅ Native-style right-click context menu (Open with, Send to, Compress, Pin, Share, Properties)
 - ⬜ Clipboard interop with Windows Explorer (CF_HDROP) (FO-02)
 - ⬜ Drag and drop (FO-03)
 - ⬜ Progress queue with pause, resume, cancel for large copies (FO-04)
@@ -36,7 +38,7 @@ Status follows the phases in the PRD (§3.1). Items marked ✅ are in version 0.
 - ⬜ NTFS MFT / USN fast path behind an elevated helper (R3)
 - ⬜ Fuzzy matching (`nucleo`) and ranking by recency and frequency (SR-03, SR-06)
 - ⬜ Scope selector: everywhere, drives, custom locations (SR-05)
-- ⬜ Global hotkey quick-search overlay (SR-14)
+- ✅ Global hotkey quick-search overlay, Ctrl + Alt + Space (SR-14)
 - ⬜ Full-text content search (SR-12)
 
 ## P3 · Power Features

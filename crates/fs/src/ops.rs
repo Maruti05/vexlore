@@ -31,7 +31,7 @@ pub enum OpError {
 
 impl OpError {
     /// Shortcut for wrapping an `io::Error` with the path it happened on.
-    fn io(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {
+    pub(crate) fn io(path: &Path) -> impl FnOnce(io::Error) -> Self + '_ {
         move |source| Self::Io { path: path.to_path_buf(), source }
     }
 

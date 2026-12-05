@@ -29,6 +29,8 @@ The **command row** puts the common file actions within reach:
 | Rename | Renames the single selected item in place |
 | Delete | Asks for confirmation, then moves the selection to the Recycle Bin |
 | Copy path | Copies the full path of the selection |
+| Checksums | Shows SHA-256 and MD5 for the selected file |
+| Terminal | Opens the built-in PowerShell / CMD / WSL / Git Bash pane |
 
 Buttons are dimmed when they do not apply, for example Cut with nothing selected. On the
 right of the same row are the **Sort**, **Group** and **View** menus.
@@ -88,6 +90,67 @@ Each result shows its folder under its name. Press **Esc** to leave search and r
 to the folder. Results are capped at 5,000 matches; narrow the query if you see the note
 "showing first 5,000 matches".
 
+## Quick search from anywhere
+
+Press **Ctrl + Alt + Space** in any application. Vexlore comes to the front and opens a
+centered search overlay. Type part of a name; results stream from the folder you last had
+open (or your home folder when This PC is shown). Use the up and down arrows to choose a
+result and press **Enter** to jump straight to it. **Esc** closes the overlay.
+
+Inside Vexlore, **Ctrl + Space** opens the same overlay. If another program already owns
+Ctrl + Alt + Space, Vexlore shows a message in the status bar and the in-app shortcut keeps
+working.
+
+## Right-click menu
+
+Right-click a file, a folder, a selection, or empty space in the file list.
+
+| Item | What it does |
+|------|--------------|
+| Open / Open with | Opens the item, or shows the Windows "Open with" picker |
+| Cut / Copy / Paste | The usual clipboard actions |
+| Rename / Delete | Same as the toolbar and F2 / Delete |
+| Send to | Copies the selection to Desktop or Documents |
+| Compress to ZIP | Builds a ZIP beside the selection, never overwriting an existing one |
+| Checksums | SHA-256 and MD5 for a single file, with copy buttons |
+| Verify last copy | Compares the files from the last Vexlore paste with their sources |
+| Pin to sidebar | Keeps a folder under **Pinned** in the sidebar; click again to unpin |
+| Share / Properties | Opens the matching Windows shell dialog |
+| Copy path | Copies the full paths |
+| Terminal pane / Open Windows Terminal | Starts a shell in the current folder |
+
+On empty space the menu offers New folder, Paste, Refresh, Select all, the terminal
+commands and Verify last copy. Disabled items are dimmed; right-clicking a selected item
+keeps the whole selection.
+
+## Built-in terminal
+
+Click **Terminal** in the command row, press **Ctrl + `**, or choose it from the right-click
+menu. A pane opens at the bottom of the window, already in the folder you are browsing.
+
+Switch shells with the tabs in the pane header:
+
+- **PowerShell** — the default.
+- **CMD** — Command Prompt.
+- **WSL** — opens your default Linux distribution at the same folder (requires WSL).
+- **Git Bash** — requires Git for Windows.
+
+The last shell you chose is remembered. The header also has restart and close buttons.
+While the pane is focused, keys go to the shell: **Ctrl + `** closes it and **F6** returns
+keyboard focus to the file list. Use the pane for quick `git`, build or inspection commands
+without leaving Vexlore.
+
+## Checksums and verifying copies
+
+Select one file and click **Checksums** (or use the right-click menu). Vexlore streams the
+file once and shows both digests; the copy button beside each value puts it on the
+clipboard. A read error is shown inside the dialog without disturbing the file list.
+
+After you paste files in Vexlore, choose **Verify last copy** from the right-click menu.
+For every file that was copied, Vexlore hashes the source and destination with SHA-256 and
+reports Match, Mismatch (with a short explanation) or Failed. This is handy after moving
+large files to an external drive.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -114,6 +177,10 @@ to the folder. Results are capped at 5,000 matches; narrow the query if you see 
 | Ctrl + L | Edit the address bar |
 | Ctrl + H | Show or hide hidden and system files |
 | Ctrl + T | Open a terminal in the current folder |
+| Ctrl + Space | Open quick search inside Vexlore |
+| Ctrl + Alt + Space | Open quick search from any application |
+| Ctrl + ` | Show or hide the built-in terminal pane |
+| F6 | Leave the terminal and focus the file list |
 | Esc | Close a menu, leave search, or clear the selection |
 | Double-click | Open the item |
 
@@ -162,7 +229,7 @@ Common messages:
 
 | What | Where |
 |------|-------|
-| Settings | `%APPDATA%\Vexlore\settings.toml` |
+| Settings | `%APPDATA%\Vexlore\settings.toml` (includes pinned folders and the last terminal shell) |
 | Logs | `%LOCALAPPDATA%\Vexlore\logs\` |
 | Crash reports | `%LOCALAPPDATA%\Vexlore\crashes\` |
 
@@ -175,3 +242,9 @@ To reset Vexlore, close it and delete the `settings.toml` file.
   smaller folder, or use a more specific query.
 - **A folder shows nothing**: check the banner. If it says "could not be opened", the location
   is unavailable or you do not have access.
+- **Ctrl + Alt + Space does nothing**: another program owns that hotkey. Vexlore says so in the
+  status bar; use **Ctrl + Space** inside Vexlore instead.
+- **The terminal says it could not start**: WSL needs a Linux distribution installed, and Git
+  Bash needs Git for Windows. Choose PowerShell or CMD to keep working.
+- **A pinned folder no longer opens**: the folder was moved or deleted. Unpin it from the
+  sidebar context menu.
