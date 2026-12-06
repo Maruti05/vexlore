@@ -23,7 +23,8 @@ use gpui::prelude::*;
 use gpui::{
     AnyWindowHandle, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, ScrollStrategy, Subscription,
-    UniformListScrollHandle, Window, WindowAppearance, div, rgb,
+    UniformListScrollHandle, Window, WindowAppearance, div, linear_color_stop, linear_gradient, px,
+    rgba,
 };
 use vexlore_core::error::{Severity, UserError, describe_io_error};
 use vexlore_core::{Entry, GroupBy, Query, SortKey, SortSpec};
@@ -40,9 +41,14 @@ use crate::theme::{self, Palette};
 const SEARCH_LIMIT: usize = 5_000;
 const MIN_COLUMN: f32 = 72.;
 const MAX_COLUMN: f32 = 1_200.;
-const SIDEBAR_EXPANDED: f32 = 228.;
 const SIDEBAR_COLLAPSED: f32 = 56.;
-const SIDEBAR_ANIM: Duration = Duration::from_millis(220);
+const SIDEBAR_EXPANDED_MIN: f32 = 196.;
+const SIDEBAR_EXPANDED_MAX: f32 = 260.;
+const SEARCH_MIN: f32 = 190.;
+const SEARCH_MAX: f32 = 380.;
+/// Below this window width the sidebar folds away so the files keep room.
+const SIDEBAR_AUTO_COLLAPSE: f32 = 760.;
+const SIDEBAR_ANIM: Duration = Duration::from_millis(180);
 const ANIM_FRAME: Duration = Duration::from_millis(12);
 /// How often drives are re-probed so USB sticks and SD cards appear on their own.
 const DEVICE_POLL: Duration = Duration::from_secs(3);
@@ -142,7 +148,15 @@ pub struct Explorer {
     resize: Option<Resize>,
     sidebar_collapsed: bool,
     sidebar_width: f32,
-    sidebar_anim: u64,
+    /// Animated width of the search box; follows the window width.
+    search_w: f32,
+    /// Generation counter for the shared layout tween.
+    layout_anim: u64,
+    bounds_sub: Option<Subscription>,
+    /// Tracks whether the window is narrow enough to auto-collapse the sidebar.
+    auto_sidebar: bool,
+    /// A narrow-window click opens the sidebar until the breakpoint is crossed again.
+    sidebar_override: bool,
     view: ViewMode,
     open_menu: Option<Menu>,
     scroll: UniformListScrollHandle,
@@ -178,8 +192,11 @@ pub struct Explorer {
 impl Explorer {
     pub fn new(start: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
         let settings = settings::load();
-        let sidebar_width =
-            if settings.sidebar_collapsed { SIDEBAR_COLLAPSED } else { SIDEBAR_EXPANDED };
+        let sidebar_width = if settings.sidebar_collapsed {
+            SIDEBAR_COLLAPSED
+        } else {
+            expanded_sidebar_width(1200.)
+        };
         // Must run on the thread that pumps Windows messages (the main thread).
         let (hotkey_manager, hotkey, hotkey_error) = Self::install_hotkey();
         let mut this = Self {
@@ -202,7 +219,11 @@ impl Explorer {
             resize: None,
             sidebar_collapsed: settings.sidebar_collapsed,
             sidebar_width,
-            sidebar_anim: 0,
+            search_w: 320.,
+            layout_anim: 0,
+            bounds_sub: None,
+            auto_sidebar: false,
+            sidebar_override: false,
             view: settings.view,
             open_menu: None,
             scroll: UniformListScrollHandle::new(),
@@ -502,18 +523,41 @@ impl Explorer {
     }
 
     fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
-        self.sidebar_collapsed = !self.sidebar_collapsed;
-        let target = if self.sidebar_collapsed { SIDEBAR_COLLAPSED } else { SIDEBAR_EXPANDED };
-        self.animate_sidebar(target, cx);
+        if self.auto_sidebar && !self.sidebar_override {
+            // At narrow widths the toggle opens the sidebar as a temporary drawer.
+            self.sidebar_override = true;
+            self.sidebar_collapsed = false;
+        } else {
+            self.sidebar_collapsed = !self.sidebar_collapsed;
+            self.sidebar_override = false;
+        }
+        let target = self.sidebar_target(self.viewport_w);
+        self.animate_layout(search_width_for(self.viewport_w), target, cx);
         self.persist_settings(cx);
     }
 
-    /// Eases the sidebar width from its current value to `target` over
-    /// `SIDEBAR_ANIM`, using ease-out cubic. A newer toggle cancels this tween.
-    fn animate_sidebar(&mut self, target: f32, cx: &mut Context<Self>) {
-        self.sidebar_anim += 1;
-        let id = self.sidebar_anim;
-        let from = self.sidebar_width;
+    /// Where the sidebar should sit for the current width and user preference.
+    fn sidebar_target(&self, viewport: f32) -> f32 {
+        if self.sidebar_collapsed || (self.auto_sidebar && !self.sidebar_override) {
+            SIDEBAR_COLLAPSED
+        } else {
+            expanded_sidebar_width(viewport)
+        }
+    }
+
+    /// Eases the search box and sidebar to new widths after a window resize or
+    /// a sidebar toggle, using ease-out cubic. A newer change cancels the tween.
+    fn animate_layout(&mut self, search_target: f32, sidebar_target: f32, cx: &mut Context<Self>) {
+        if (self.search_w - search_target).abs() < 0.5
+            && (self.sidebar_width - sidebar_target).abs() < 0.5
+        {
+            self.search_w = search_target;
+            self.sidebar_width = sidebar_target;
+            return;
+        }
+        self.layout_anim += 1;
+        let id = self.layout_anim;
+        let (search_from, sidebar_from) = (self.search_w, self.sidebar_width);
         cx.spawn(async move |this, cx| {
             let start = Instant::now();
             loop {
@@ -523,10 +567,11 @@ impl Explorer {
                 let eased = 1.0 - (1.0 - progress).powi(3);
                 let keep_going = this
                     .update(cx, |this, cx| {
-                        if this.sidebar_anim != id {
+                        if this.layout_anim != id {
                             return false;
                         }
-                        this.sidebar_width = from + (target - from) * eased;
+                        this.search_w = search_from + (search_target - search_from) * eased;
+                        this.sidebar_width = sidebar_from + (sidebar_target - sidebar_from) * eased;
                         cx.notify();
                         progress < 1.0
                     })
@@ -537,6 +582,37 @@ impl Explorer {
             }
         })
         .detach();
+    }
+
+    /// Keeps the layout in step with window resizes. Registered once from
+    /// `render`; the first callback arrives on the next real bounds change.
+    fn watch_bounds(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.bounds_sub.is_some() {
+            return;
+        }
+        self.bounds_sub = Some(cx.observe_window_bounds(window, |this, window, cx| {
+            let size = window.viewport_size();
+            let width = f32::from(size.width);
+            let height = f32::from(size.height);
+            if (width - this.viewport_w).abs() < 0.5 && (height - this.viewport_h).abs() < 0.5 {
+                return;
+            }
+            this.viewport_w = width;
+            this.viewport_h = height;
+            let auto = width < SIDEBAR_AUTO_COLLAPSE;
+            if auto != this.auto_sidebar {
+                this.auto_sidebar = auto;
+                this.sidebar_override = false;
+            }
+            let sidebar = this.sidebar_target(width);
+            this.animate_layout(search_width_for(width), sidebar, cx);
+        }));
+    }
+
+    /// Fits the Details columns to the current window so the table never clips.
+    fn fitted_columns(&self) -> (ColumnWidths, ColumnVisibility) {
+        let available = (self.viewport_w - self.sidebar_width - 26.).max(240.);
+        fit_columns(self.columns, available)
     }
 
     fn begin_resize(&mut self, column: Column, x: f32) {
@@ -1267,10 +1343,16 @@ impl Explorer {
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette(window, cx);
+        self.watch_bounds(window, cx);
         let window: &Window = window;
         let viewport = window.viewport_size();
         self.viewport_w = f32::from(viewport.width);
         self.viewport_h = f32::from(viewport.height);
+        if self.layout_anim == 0 {
+            self.auto_sidebar = self.viewport_w < SIDEBAR_AUTO_COLLAPSE;
+            self.search_w = search_width_for(self.viewport_w);
+            self.sidebar_width = self.sidebar_target(self.viewport_w);
+        }
         self.watch_hotkey(window, cx);
         if self.terminal.is_some() {
             self.poll_terminal();
@@ -1312,16 +1394,34 @@ impl Render for Explorer {
             .flex()
             .flex_col()
             .size_full()
-            .bg(rgb(p.bg))
-            .text_color(rgb(p.text))
+            .gap_2()
+            .p(px(8.))
+            .bg(linear_gradient(
+                135.,
+                linear_color_stop(rgba(p.glow_a), 0.),
+                linear_color_stop(rgba(p.glow_b), 1.),
+            ))
+            .text_color(rgba(p.text))
             .text_sm()
-            .child(self.render_toolbar(p, cx))
-            .child(self.render_command_bar(p, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_none()
+                    .rounded_xl()
+                    .overflow_hidden()
+                    .border_1()
+                    .border_color(rgba(p.border))
+                    .shadow_lg()
+                    .child(self.render_toolbar(p, cx))
+                    .child(self.render_command_bar(p, cx)),
+            )
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .gap_2()
                     .child(self.render_sidebar(p, cx))
                     .child(self.render_main(p, rows, layout, cx)),
             )
@@ -1343,6 +1443,42 @@ fn load_location(target: &Location) -> Result<Vec<Entry>, UserError> {
         Location::Folder(path) => {
             vexlore_fs::list_dir(path).map_err(|err| describe_io_error(&err, "Opening folder"))
         }
+    }
+}
+
+/// The expanded sidebar grows with the window but stays comfortable on small
+/// screens; 19% of the width, clamped to a readable range.
+fn expanded_sidebar_width(viewport: f32) -> f32 {
+    (viewport * 0.19).clamp(SIDEBAR_EXPANDED_MIN, SIDEBAR_EXPANDED_MAX)
+}
+
+/// The search box takes roughly a quarter of the window, within readable bounds.
+fn search_width_for(viewport: f32) -> f32 {
+    (viewport * 0.26).clamp(SEARCH_MIN, SEARCH_MAX)
+}
+
+/// Which Details columns fit at the current width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColumnVisibility {
+    pub modified: bool,
+    pub kind: bool,
+    pub size: bool,
+}
+
+/// Fits the Details columns into the file area. The name column absorbs the
+/// slack first, then less important columns drop out on narrow windows.
+fn fit_columns(stored: ColumnWidths, available: f32) -> (ColumnWidths, ColumnVisibility) {
+    let mut columns = stored;
+    if available < 470. {
+        columns.name = (available - 12.).max(160.);
+        (columns, ColumnVisibility { modified: false, kind: false, size: false })
+    } else if available < 720. {
+        columns.name = (available - stored.modified - 12.).clamp(160., stored.name);
+        (columns, ColumnVisibility { modified: true, kind: false, size: false })
+    } else {
+        let others = stored.modified + stored.kind + stored.size + 12.;
+        columns.name = (available - others).clamp(180., stored.name);
+        (columns, ColumnVisibility { modified: true, kind: true, size: true })
     }
 }
 
@@ -1374,7 +1510,7 @@ fn theme_label(mode: ThemeMode) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::typed_text;
+    use super::{ColumnWidths, expanded_sidebar_width, fit_columns, search_width_for, typed_text};
 
     #[test]
     fn space_types_even_without_a_key_char() {
@@ -1391,5 +1527,32 @@ mod tests {
     fn control_characters_are_ignored() {
         assert_eq!(typed_text("a", Some("\u{1}"), false), None);
         assert_eq!(typed_text("a", Some("a"), false), Some("a"));
+    }
+
+    #[test]
+    fn search_and_sidebar_grow_with_the_window() {
+        assert!(search_width_for(1920.) > search_width_for(1200.));
+        assert!(search_width_for(1200.) > search_width_for(800.));
+        assert_eq!(search_width_for(400.), 190.);
+        assert_eq!(search_width_for(4000.), 380.);
+        assert!(expanded_sidebar_width(1920.) > expanded_sidebar_width(1200.));
+        assert_eq!(expanded_sidebar_width(400.), 196.);
+        assert_eq!(expanded_sidebar_width(4000.), 260.);
+    }
+
+    #[test]
+    fn detail_columns_adapt_to_the_available_width() {
+        let stored = ColumnWidths { name: 420., modified: 180., kind: 130., size: 96. };
+        let (wide, visible) = fit_columns(stored, 900.);
+        assert!(visible.modified && visible.kind && visible.size);
+        assert_eq!(wide.name, 420.);
+
+        let (middle, visible) = fit_columns(stored, 600.);
+        assert!(visible.modified && !visible.kind && !visible.size);
+        assert!((160. ..=420.).contains(&middle.name));
+
+        let (narrow, visible) = fit_columns(stored, 400.);
+        assert!(!visible.modified && !visible.kind && !visible.size);
+        assert_eq!(narrow.name, 388.);
     }
 }

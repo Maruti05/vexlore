@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, MouseButton, Stateful, Window, div, px,
-    rgb, rgba,
+    rgba,
 };
 use vexlore_core::error::{Severity, UserError};
 use vexlore_core::format::human_size;
@@ -48,9 +48,9 @@ impl Explorer {
             .gap_1()
             .h(px(TOOLBAR_H))
             .px_3()
-            .bg(rgb(p.surface))
+            .bg(rgba(p.surface))
             .border_b_1()
-            .border_color(rgb(p.border))
+            .border_color(rgba(p.border))
             .child(icon_button(
                 p,
                 "toggle-sidebar",
@@ -123,9 +123,7 @@ impl Explorer {
             .gap_1()
             .h(px(COMMAND_BAR_H))
             .px_3()
-            .bg(rgb(p.surface))
-            .border_b_1()
-            .border_color(rgb(p.border))
+            .bg(rgba(p.surface))
             .child(command_button(
                 p,
                 "cmd-new",
@@ -234,7 +232,7 @@ impl Explorer {
             p,
             id,
             icon_name,
-            &label,
+            if self.open_menu == Some(menu) { "" } else { &label },
             self.open_menu == Some(menu),
             cx.listener(move |this, _: &ClickEvent, _, cx| this.toggle_menu(menu, cx)),
         )
@@ -249,7 +247,7 @@ impl Explorer {
             Menu::Group => 1.,
             Menu::Sort => 2.,
         };
-        let right = 12. + index * (DROPDOWN_W + DROPDOWN_GAP);
+        let right = 20. + index * (DROPDOWN_W + DROPDOWN_GAP);
         let entries = self.menu_entries(p, menu, cx);
         Some(
             div()
@@ -261,9 +259,10 @@ impl Explorer {
                 .flex()
                 .flex_col()
                 .rounded_lg()
-                .bg(rgb(p.surface))
+                .bg(rgba(p.popup))
                 .border_1()
-                .border_color(rgb(p.border))
+                .border_color(rgba(p.border))
+                .shadow_lg()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .children(entries)
                 .into_any_element(),
@@ -361,15 +360,15 @@ impl Explorer {
             .id("address")
             .flex()
             .flex_1()
-            .min_w_0()
+            .min_w(px(160.))
             .items_center()
             .gap_1()
             .h(px(34.))
             .px_3()
             .rounded_md()
-            .bg(rgb(p.surface_2))
+            .bg(rgba(p.surface_2))
             .border_1()
-            .border_color(rgb(if editing { p.accent } else { p.border }))
+            .border_color(rgba(if editing { p.accent } else { p.border }))
             .overflow_hidden();
 
         if editing {
@@ -380,7 +379,7 @@ impl Explorer {
                 .overflow_hidden()
                 .px_1()
                 .rounded_sm()
-                .when(self.buffer_selected, |d| d.bg(rgb(p.selected)))
+                .when(self.buffer_selected, |d| d.bg(rgba(p.selected)))
                 .child(format!("{}▏", self.buffer));
             return bar.child(icon("folder", p.icon_folder, 16.)).child(text).into_any_element();
         }
@@ -405,7 +404,7 @@ impl Explorer {
                         .rounded_sm()
                         .whitespace_nowrap()
                         .cursor_pointer()
-                        .hover(|s| s.bg(rgb(p.hover)))
+                        .hover(|s| s.bg(rgba(p.hover)))
                         .child(label)
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
@@ -424,7 +423,9 @@ impl Explorer {
         // only show it here while this box owns it (editing or showing results).
         let shows_query = editing || self.state.search_mode;
         let content = if !shows_query || (self.buffer.is_empty() && !editing) {
-            div().text_color(rgb(p.text_dim)).child("Search  (ext:rs  size:>1mb  -draft)")
+            let hint =
+                if self.search_w < 270. { "Search" } else { "Search  (ext:rs  size:>1mb  -draft)" };
+            div().text_color(rgba(p.text_dim)).child(hint)
         } else {
             div().child(format!("{}{}", self.buffer, if editing { "▏" } else { "" }))
         };
@@ -433,13 +434,15 @@ impl Explorer {
             .flex()
             .items_center()
             .gap_2()
-            .w(px(320.))
+            .w(px(self.search_w))
+            .min_w(px(160.))
+            .flex_none()
             .h(px(34.))
             .px_3()
             .rounded_md()
-            .bg(rgb(p.surface_2))
+            .bg(rgba(p.surface_2))
             .border_1()
-            .border_color(rgb(if editing { p.accent } else { p.border }))
+            .border_color(rgba(if editing { p.accent } else { p.border }))
             .cursor_text()
             .overflow_hidden()
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.begin_search_input(cx)))
@@ -464,9 +467,11 @@ impl Explorer {
             .flex_none()
             .py_2()
             .px_2()
-            .bg(rgb(p.sidebar))
-            .border_r_1()
-            .border_color(rgb(p.border))
+            .rounded_xl()
+            .border_1()
+            .border_color(rgba(p.border))
+            .shadow_sm()
+            .bg(rgba(p.sidebar))
             .overflow_hidden();
         sidebar = sidebar.child(section_or_divider(p, "Quick access", narrow));
         for (index, link) in self.quick.iter().enumerate() {
@@ -537,8 +542,8 @@ impl Explorer {
             .px_3()
             .rounded_md()
             .cursor_pointer()
-            .when(active, |d| d.bg(rgb(p.selected)))
-            .hover(|s| s.bg(rgb(p.hover)))
+            .when(active, |d| d.bg(rgba(p.selected)))
+            .hover(|s| s.bg(rgba(p.hover)))
             .child(icon(icon_name, if active { p.accent } else { p.icon }, 16.))
             .child(div().min_w_0().overflow_hidden().whitespace_nowrap().child(label.to_owned()))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -553,8 +558,19 @@ impl Explorer {
         layout: Arc<Layout>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let mut main =
-            div().flex().flex_col().flex_1().min_w_0().h_full().overflow_hidden().on_mouse_down(
+        let mut main = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .rounded_xl()
+            .border_1()
+            .border_color(rgba(p.border))
+            .shadow_sm()
+            .bg(rgba(p.surface_2))
+            .overflow_hidden()
+            .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                     window.focus(&this.focus);
@@ -598,9 +614,9 @@ impl Explorer {
             .mt_3()
             .p_3()
             .rounded_lg()
-            .bg(rgb(p.surface_2))
+            .bg(rgba(p.surface_2))
             .border_1()
-            .border_color(rgb(color))
+            .border_color(rgba(color))
             .child(icon("alert-triangle", color, 18.))
             .child(
                 div()
@@ -610,7 +626,7 @@ impl Explorer {
                     .min_w_0()
                     .gap_1()
                     .child(div().font_weight(FontWeight::SEMIBOLD).child(error.title.clone()))
-                    .child(div().text_color(rgb(p.text_muted)).child(error.detail.clone())),
+                    .child(div().text_color(rgba(p.text_muted)).child(error.detail.clone())),
             )
             .child(icon_button(
                 p,
@@ -627,27 +643,60 @@ impl Explorer {
 
     /// Details header. Header and rows use the same fixed widths, so columns always line up.
     fn render_header(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (columns, visible) = self.fitted_columns();
         div()
             .flex()
             .items_center()
             .h(px(32.))
             .px_3()
             .border_b_1()
-            .border_color(rgb(p.border))
-            .child(self.header_cell(p, "col-name", "Name", SortKey::Name, Column::Name, cx))
+            .border_color(rgba(p.border))
             .child(self.header_cell(
                 p,
-                "col-modified",
-                "Modified",
-                SortKey::Modified,
-                Column::Modified,
+                "col-name",
+                "Name",
+                SortKey::Name,
+                Column::Name,
+                columns.name,
                 cx,
             ))
-            .child(self.header_cell(p, "col-type", "Type", SortKey::Type, Column::Kind, cx))
-            .child(self.header_cell(p, "col-size", "Size", SortKey::Size, Column::Size, cx))
+            .when(visible.modified, |d| {
+                d.child(self.header_cell(
+                    p,
+                    "col-modified",
+                    "Modified",
+                    SortKey::Modified,
+                    Column::Modified,
+                    columns.modified,
+                    cx,
+                ))
+            })
+            .when(visible.kind, |d| {
+                d.child(self.header_cell(
+                    p,
+                    "col-type",
+                    "Type",
+                    SortKey::Type,
+                    Column::Kind,
+                    columns.kind,
+                    cx,
+                ))
+            })
+            .when(visible.size, |d| {
+                d.child(self.header_cell(
+                    p,
+                    "col-size",
+                    "Size",
+                    SortKey::Size,
+                    Column::Size,
+                    columns.size,
+                    cx,
+                ))
+            })
             .child(div().flex_1())
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn header_cell(
         &self,
         p: Palette,
@@ -655,6 +704,7 @@ impl Explorer {
         label: &'static str,
         key: SortKey,
         column: Column,
+        width: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let active = self.state.sort.key == key;
@@ -669,8 +719,8 @@ impl Explorer {
             .overflow_hidden()
             .cursor_pointer()
             .text_xs()
-            .text_color(rgb(if active { p.text } else { p.text_muted }))
-            .hover(|s| s.text_color(rgb(p.text)))
+            .text_color(rgba(if active { p.text } else { p.text_muted }))
+            .hover(|s| s.text_color(rgba(p.text)))
             .child(label)
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_sort(key, cx)));
         if active {
@@ -683,7 +733,7 @@ impl Explorer {
             .right_0()
             .w(px(6.))
             .cursor(gpui::CursorStyle::ResizeLeftRight)
-            .hover(|s| s.bg(rgb(p.accent)))
+            .hover(|s| s.bg(rgba(p.accent)))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, event: &gpui::MouseDownEvent, _, _| {
@@ -696,7 +746,7 @@ impl Explorer {
             .flex_none()
             .items_center()
             .h_full()
-            .w(px(super::width_of(&self.columns, column)))
+            .w(px(width))
             .pr(px(6.))
             .child(sort_label)
             .child(handle)
@@ -724,7 +774,7 @@ impl Explorer {
             .justify_center()
             .gap_3()
             .child(icon("folder", p.text_dim, 40.))
-            .child(div().text_color(rgb(p.text_muted)).child(message))
+            .child(div().text_color(rgba(p.text_muted)).child(message))
     }
 
     /// Modal confirmation for Delete. The backdrop swallows clicks, so the list
@@ -770,9 +820,10 @@ impl Explorer {
                         .flex_col()
                         .gap_3()
                         .rounded_xl()
-                        .bg(rgb(p.surface))
+                        .bg(rgba(p.popup))
                         .border_1()
-                        .border_color(rgb(p.border))
+                        .border_color(rgba(p.border))
+                        .shadow_lg()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .child(
@@ -785,7 +836,7 @@ impl Explorer {
                                     div().text_lg().font_weight(FontWeight::SEMIBOLD).child(title),
                                 ),
                         )
-                        .child(div().text_color(rgb(p.text_muted)).child(detail))
+                        .child(div().text_color(rgba(p.text_muted)).child(detail))
                         .child(
                             div()
                                 .flex()
@@ -850,13 +901,10 @@ impl Explorer {
         div()
             .flex()
             .items_center()
-            .h(px(28.))
-            .px_3()
-            .bg(rgb(p.sidebar))
-            .border_t_1()
-            .border_color(rgb(p.border))
+            .h(px(26.))
+            .px_2()
             .text_xs()
-            .text_color(rgb(p.text_muted))
+            .text_color(rgba(p.text_muted))
             .overflow_hidden()
             .whitespace_nowrap()
             .child(parts.join("   ·   "))
@@ -864,11 +912,11 @@ impl Explorer {
 }
 
 fn section_or_divider(p: Palette, label: &str, narrow: bool) -> Div {
-    if narrow { div().h(px(1.)).mx_2().my_2().bg(rgb(p.border)) } else { section_label(p, label) }
+    if narrow { div().h(px(1.)).mx_2().my_2().bg(rgba(p.border)) } else { section_label(p, label) }
 }
 
 fn separator(p: Palette) -> AnyElement {
-    div().h(px(1.)).my_1().mx_2().bg(rgb(p.border)).into_any_element()
+    div().h(px(1.)).my_1().mx_2().bg(rgba(p.border)).into_any_element()
 }
 
 /// A text button for dialogs. `danger` paints the destructive action in the
@@ -891,10 +939,10 @@ pub(super) fn dialog_button(
         .px_4()
         .rounded_md()
         .text_sm()
-        .bg(rgb(background))
-        .text_color(rgb(foreground))
+        .bg(rgba(background))
+        .text_color(rgba(foreground))
         .cursor_pointer()
-        .hover(move |style| style.bg(rgb(hover)))
+        .hover(move |style| style.bg(rgba(hover)))
         .child(label.to_owned())
         .on_click(on_click)
 }

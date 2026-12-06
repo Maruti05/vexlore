@@ -13,6 +13,11 @@ It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework fr
 
 ## Features
 
+- A glassmorphism interface: the window uses Windows acrylic blur, with translucent,
+  rounded panels floating over it. Light and dark glass themes, one click apart.
+- Responsive layout: the search box, address bar and sidebar resize with the window using
+  a short eased animation, the sidebar folds away on narrow windows, and Details columns
+  drop Type/Size before the table can clip.
 - Browse drives, quick-access folders and any folder, including long paths and UNC paths.
 - Six view modes (Details, List, Small/Medium/Large icons, Tiles) with a saved preference.
 - Per-file-type official logos in full colour: Python, Rust, Java, Dart/Flutter, TypeScript,

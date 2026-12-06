@@ -12,7 +12,7 @@ use std::time::Duration;
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, MouseButton, Window, div, px, rgb, rgba};
+use gpui::{AnyElement, Context, MouseButton, Window, div, px, rgba};
 use vexlore_core::{Entry, Query};
 use vexlore_search::{SearchEvent, SearchHandle, SearchRequest};
 
@@ -356,16 +356,17 @@ impl Explorer {
                     .px_3()
                     .py_4()
                     .text_sm()
-                    .text_color(rgb(p.text_dim))
+                    .text_color(rgba(p.text_dim))
                     .child("Type to search the current folder and everything below it."),
             );
         } else if quick.results.is_empty() {
             results = results.child(
-                div().px_3().py_4().text_sm().text_color(rgb(p.text_dim)).child(if quick.running {
-                    "Searching…"
-                } else {
-                    "No matching files."
-                }),
+                div()
+                    .px_3()
+                    .py_4()
+                    .text_sm()
+                    .text_color(rgba(p.text_dim))
+                    .child(if quick.running { "Searching…" } else { "No matching files." }),
             );
         }
 
@@ -403,9 +404,10 @@ impl Explorer {
                         .flex()
                         .flex_col()
                         .rounded_xl()
-                        .bg(rgb(p.surface))
+                        .bg(rgba(p.popup))
                         .border_1()
-                        .border_color(rgb(p.border))
+                        .border_color(rgba(p.border))
+                        .shadow_lg()
                         .overflow_hidden()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
@@ -416,13 +418,13 @@ impl Explorer {
                                 .h(px(54.))
                                 .px_4()
                                 .border_b_1()
-                                .border_color(rgb(p.border))
+                                .border_color(rgba(p.border))
                                 .child(icon("search", p.accent, 18.))
                                 .child(
                                     div().flex().flex_1().min_w_0().items_center().text_lg().child(
                                         if quick.query.is_empty() {
                                             div()
-                                                .text_color(rgb(p.text_dim))
+                                                .text_color(rgba(p.text_dim))
                                                 .child("Search everywhere…")
                                                 .into_any_element()
                                         } else {
@@ -440,9 +442,9 @@ impl Explorer {
                                         .px_2()
                                         .py_0p5()
                                         .rounded_md()
-                                        .bg(rgb(p.surface_2))
+                                        .bg(rgba(p.surface_2))
                                         .text_xs()
-                                        .text_color(rgb(p.text_dim))
+                                        .text_color(rgba(p.text_dim))
                                         .child("Esc"),
                                 ),
                         )
@@ -455,9 +457,9 @@ impl Explorer {
                                 .h(px(30.))
                                 .px_4()
                                 .border_t_1()
-                                .border_color(rgb(p.border))
+                                .border_color(rgba(p.border))
                                 .text_xs()
-                                .text_color(rgb(p.text_dim))
+                                .text_color(rgba(p.text_dim))
                                 .child(format!("in {root}"))
                                 .child(div().flex_1())
                                 .child(count)
@@ -488,8 +490,8 @@ fn quick_result_row(
         .h(px(ROW_H))
         .px_4()
         .cursor_pointer()
-        .when(selected, |d| d.bg(rgb(p.selected)))
-        .hover(|s| s.bg(rgb(p.hover)))
+        .when(selected, |d| d.bg(rgba(p.selected)))
+        .hover(|s| s.bg(rgba(p.hover)))
         .child(file_icon(entry, p, 0.95))
         .child(
             div()
@@ -501,7 +503,7 @@ fn quick_result_row(
                 .child(
                     div()
                         .text_xs()
-                        .text_color(rgb(p.text_dim))
+                        .text_color(rgba(p.text_dim))
                         .overflow_hidden()
                         .whitespace_nowrap()
                         .child(parent),

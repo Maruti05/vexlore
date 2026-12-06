@@ -3,7 +3,7 @@
 use gpui::prelude::*;
 use gpui::{
     AnyElement, AnyView, App, AppContext, ClickEvent, Div, FontWeight, MouseButton, ObjectFit,
-    Render, Stateful, StyledImage, Svg, Window, div, img, px, rgb, svg,
+    Render, Stateful, StyledImage, Svg, Window, div, img, px, rgb, rgba, svg,
 };
 use vexlore_core::filetype::{brand_icon, style_for};
 use vexlore_core::{Entry, EntryKind};
@@ -18,7 +18,7 @@ pub fn icon(name: &str, color: u32, size: f32) -> Svg {
         .w(px(size))
         .h(px(size))
         .flex_none()
-        .text_color(rgb(color))
+        .text_color(rgba(color))
 }
 
 /// A compact text tooltip shown after resting on a control.
@@ -33,11 +33,12 @@ impl Render for Tip {
             .px_2()
             .py_1()
             .rounded_md()
-            .bg(rgb(self.p.surface))
+            .bg(rgba(self.p.popup))
             .border_1()
-            .border_color(rgb(self.p.border))
+            .border_color(rgba(self.p.border))
+            .shadow_md()
             .text_xs()
-            .text_color(rgb(self.p.text))
+            .text_color(rgba(self.p.text))
             .whitespace_nowrap()
             .child(self.text.clone())
     }
@@ -77,7 +78,7 @@ pub fn icon_button(
         .tooltip(tip(p, tooltip_text))
         .child(icon(name, if enabled { p.icon } else { p.text_dim }, 16.));
     if enabled {
-        base.cursor_pointer().hover(|style| style.bg(rgb(p.hover))).on_click(on_click)
+        base.cursor_pointer().hover(|style| style.bg(rgba(p.hover))).on_click(on_click)
     } else {
         base.opacity(0.4)
     }
@@ -106,7 +107,7 @@ pub fn command_button(
         .tooltip(tip(p, tooltip_text))
         .child(icon(name, if enabled { p.icon } else { p.text_dim }, 16.));
     if enabled {
-        base.cursor_pointer().hover(|style| style.bg(rgb(p.hover))).on_click(on_click)
+        base.cursor_pointer().hover(|style| style.bg(rgba(p.hover))).on_click(on_click)
     } else {
         base
     }
@@ -123,7 +124,7 @@ pub fn dropdown_button(
     open: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    div()
+    let mut button = div()
         .id(id)
         .flex()
         .flex_none()
@@ -134,15 +135,18 @@ pub fn dropdown_button(
         .h(px(32.))
         .rounded_md()
         .cursor_pointer()
-        .tooltip(tip(p, tooltip_text))
-        .bg(rgb(if open { p.selected } else { p.surface }))
+        .bg(rgba(if open { p.selected } else { p.surface }))
         .border_1()
-        .border_color(rgb(if open { p.accent } else { p.surface }))
-        .hover(|style| style.bg(rgb(p.hover)))
+        .border_color(rgba(if open { p.accent } else { p.surface }))
+        .hover(|style| style.bg(rgba(p.hover)))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(on_click)
         .child(icon(name, p.icon, 16.))
-        .child(icon("chevron-down", p.text_muted, 10.))
+        .child(icon("chevron-down", p.text_muted, 10.));
+    if !tooltip_text.is_empty() {
+        button = button.tooltip(tip(p, tooltip_text));
+    }
+    button
 }
 
 /// One row in a dropdown menu. `checked` shows a tick on the left.
@@ -164,7 +168,7 @@ pub fn menu_item(
         .rounded_md()
         .cursor_pointer()
         .text_sm()
-        .hover(|style| style.bg(rgb(p.hover)))
+        .hover(|style| style.bg(rgba(p.hover)))
         .child(div().w(px(16.)).flex_none().children(checked.then(|| icon("check", p.accent, 14.))))
         .child(label.to_owned())
         .on_click(on_click)
@@ -200,18 +204,18 @@ pub fn context_menu_item(
         .px_2()
         .rounded_md()
         .text_sm()
-        .text_color(rgb(color))
+        .text_color(rgba(color))
         .child(icon(name, color, 15.))
         .child(div().flex_1().min_w_0().whitespace_nowrap().child(label.to_owned()))
         .child(
             div()
                 .text_xs()
-                .text_color(rgb(p.text_dim))
+                .text_color(rgba(p.text_dim))
                 .whitespace_nowrap()
                 .children(shortcut.map(str::to_owned)),
         );
     if enabled {
-        base.cursor_pointer().hover(|style| style.bg(rgb(p.hover))).on_click(on_click)
+        base.cursor_pointer().hover(|style| style.bg(rgba(p.hover))).on_click(on_click)
     } else {
         base.opacity(0.55)
     }
@@ -225,7 +229,7 @@ pub fn section_label(p: Palette, text: &str) -> Div {
         .pt_3()
         .pb_1()
         .text_xs()
-        .text_color(rgb(p.text_dim))
+        .text_color(rgba(p.text_dim))
         .whitespace_nowrap()
         .child(text.to_uppercase())
 }
@@ -233,7 +237,7 @@ pub fn section_label(p: Palette, text: &str) -> Div {
 /// Thin vertical separator between command-bar groups.
 #[must_use]
 pub fn vertical_divider(p: Palette) -> Div {
-    div().w(px(1.)).h(px(20.)).mx_1().bg(rgb(p.border))
+    div().w(px(1.)).h(px(20.)).mx_1().bg(rgba(p.border))
 }
 
 /// Draws a file's icon: a coloured type badge for known file types, the

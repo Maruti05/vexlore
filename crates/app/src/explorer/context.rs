@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, MouseButton, Window, div, px, rgb};
+use gpui::{AnyElement, Context, MouseButton, Window, div, px, rgba};
 use vexlore_core::error::describe_io_error;
 use vexlore_core::{Entry, Severity, UserError};
 use vexlore_fs::ops;
@@ -334,9 +334,10 @@ impl Explorer {
             .flex()
             .flex_col()
             .rounded_lg()
-            .bg(rgb(p.surface))
+            .bg(rgba(p.popup))
             .border_1()
-            .border_color(rgb(p.border))
+            .border_color(rgba(p.border))
+            .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .children(items);
@@ -396,12 +397,18 @@ impl Explorer {
             .flex()
             .flex_col()
             .rounded_lg()
-            .bg(rgb(p.surface))
+            .bg(rgba(p.popup))
             .border_1()
-            .border_color(rgb(p.border))
+            .border_color(rgba(p.border))
+            .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                div().px_2().py_1().text_xs().text_color(rgb(p.text_dim)).child(heading.to_owned()),
+                div()
+                    .px_2()
+                    .py_1()
+                    .text_xs()
+                    .text_color(rgba(p.text_dim))
+                    .child(heading.to_owned()),
             )
             .children(rows)
             .into_any_element()
@@ -705,5 +712,5 @@ impl Explorer {
 }
 
 fn separator(p: Palette) -> AnyElement {
-    div().h(px(1.)).my_0p5().mx_2().bg(rgb(p.border)).into_any_element()
+    div().h(px(1.)).my_0p5().mx_2().bg(rgba(p.border)).into_any_element()
 }

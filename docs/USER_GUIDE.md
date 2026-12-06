@@ -23,6 +23,26 @@ bar, a theme button and the search box.
 The **command row** puts the common file actions within reach. Every button shows only
 an icon; hover it to see the action and its keyboard shortcut in a tooltip.
 
+## Glass and window resizing
+
+Vexlore uses a glassmorphism interface: the window asks Windows for acrylic blur, and the
+toolbars, sidebar and file area are translucent rounded panels over it. The theme button
+switches between the light and dark glass palettes.
+
+The layout is responsive. As you resize the window:
+
+- The address bar fills the free space and the search box follows the window width, with a
+  short eased animation rather than a jump.
+- Below about 760 px wide, the sidebar folds into its icon rail to keep the files readable.
+  The sidebar button opens it temporarily; resize past the breakpoint to restore the normal
+  behaviour.
+- In Details view, the Name column gives up width first, then Type and Size disappear, so
+  columns never spill off the edge. Widen the window (or collapse the sidebar) to bring
+  them back.
+
+Acrylic blur needs Windows 10 version 1803 or newer. If your system or graphics driver
+cannot provide it, the same layout is drawn on a solid tinted background.
+
 | Button | What it does |
 |--------|--------------|
 | New | Creates a folder and starts renaming it |

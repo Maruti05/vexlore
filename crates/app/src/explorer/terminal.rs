@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, div, px, rgb,
+    AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, div, px, rgb, rgba,
 };
 use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use vt100::{Color, Parser};
@@ -386,15 +386,15 @@ impl Explorer {
             .h(px(HEADER_H))
             .px_3()
             .flex_none()
-            .bg(rgb(p.surface))
+            .bg(rgba(p.surface))
             .border_b_1()
-            .border_color(rgb(p.border))
+            .border_color(rgba(p.border))
             .child(icon("terminal", p.accent, 15.))
             .child(
                 div()
                     .text_xs()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.text))
+                    .text_color(rgba(p.text))
                     .child("Terminal"),
             )
             .child(
@@ -403,7 +403,7 @@ impl Explorer {
                     .max_w(px(360.))
                     .overflow_hidden()
                     .whitespace_nowrap()
-                    .text_color(rgb(p.text_dim))
+                    .text_color(rgba(p.text_dim))
                     .child(terminal.started_in.display().to_string()),
             )
             .child(div().flex_1());
@@ -417,9 +417,9 @@ impl Explorer {
                     .rounded_md()
                     .text_xs()
                     .cursor_pointer()
-                    .when(active, |d| d.bg(rgb(p.selected)).text_color(rgb(p.accent)))
+                    .when(active, |d| d.bg(rgba(p.selected)).text_color(rgba(p.accent)))
                     .when(!active, |d| {
-                        d.text_color(rgb(p.text_muted)).hover(|s| s.bg(rgb(p.hover)))
+                        d.text_color(rgba(p.text_muted)).hover(|s| s.bg(rgba(p.hover)))
                     })
                     .child(shell.short_label())
                     .on_click(
@@ -429,7 +429,7 @@ impl Explorer {
         }
         if terminal.exited {
             header = header
-                .child(div().px_2().text_xs().text_color(rgb(p.warning)).child("process ended"));
+                .child(div().px_2().text_xs().text_color(rgba(p.warning)).child("process ended"));
         }
         header = header
             .child(icon_button(
@@ -455,9 +455,12 @@ impl Explorer {
             .flex_none()
             .h(px(self.terminal_height))
             .w_full()
-            .border_t_1()
-            .border_color(rgb(p.border))
-            .bg(rgb(BG))
+            .rounded_xl()
+            .border_1()
+            .border_color(rgba(p.border))
+            .shadow_lg()
+            .overflow_hidden()
+            .bg(rgba(0x12_14_1a_ee))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseDownEvent, window, cx| {

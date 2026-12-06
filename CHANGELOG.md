@@ -50,6 +50,11 @@ All notable changes are documented here. The format follows
 - The search box no longer echoes the text being typed into the address bar or a rename.
 
 ### Changed
+- Glassmorphism visual refresh: the window uses Windows acrylic blur with translucent,
+  rounded panels, soft shadows and a light/dark glass palette.
+- Responsive layout: the address bar, search box and sidebar follow the window with a
+  short eased animation, the sidebar auto-collapses below a narrow breakpoint, and Details
+  hides Type and Size before columns can clip.
 - The toolbars are icon-only now. Hovering any button shows a tooltip with the action and
   its keyboard shortcut, and the theme switcher sits next to the sidebar toggle.
 - Smaller release binary: LTO, one codegen unit, no debug info, and a slimmer logging stack.

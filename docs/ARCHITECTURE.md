@@ -158,6 +158,37 @@ last copy** hashes both sides with SHA-256 and reports Match, Mismatch or Failed
 4. The layout is cached by a `LayoutKey` (location, generation, sort, group, view, width), so
    scrolling and selection changes do not rebuild it.
 
+### Glass and responsive layout
+
+The window is created with `WindowBackgroundAppearance::Blurred`, which GPUI maps to the
+Windows acrylic accent on the native window handle (`ACCENT_ENABLE_ACRYLICBLURBEHIND`).
+Everything drawn inside it is therefore composited over a blurred desktop. The palette in
+`theme.rs` stores `0xRRGGBBAA` values and call sites use `gpui::rgba`; translucent panel
+colours, thin light borders and `shadow_*` utilities produce the glass layers. Toolbars,
+the sidebar and the file area are rounded floating panels separated by a small gutter.
+Popups (menus, dialogs, quick search, tooltips) use a denser `popup` colour so text stays
+readable even when the backdrop is busy. `gpui::linear_gradient` supplies the tinted
+backdrop wash (blue at the top-left, violet at the bottom-right).
+
+Responsive sizes are derived from the window viewport and eased with the same tween that
+animates the sidebar:
+
+1. `render` records `viewport_w`.
+2. `watch_bounds` registers `cx.observe_window_bounds` once. On a real size change it
+   computes `search_width_for(width)` (≈26% of the window, clamped to 190–380 px) and
+   `expanded_sidebar_width(width)` (≈19%, clamped to 196–260 px), then `animate_layout`
+   tweens both values over 180 ms with ease-out cubic. A newer resize cancels the old tween
+   through a generation counter.
+3. Below 760 px the sidebar auto-collapses to its icon rail. The toggle button opens it as
+   a temporary drawer and the next breakpoint crossing resets that override.
+4. `fit_columns` keeps the Details table honest: Name absorbs slack first; below 720 px of
+   file area Type and Size are hidden; below 470 px only Name remains. The header and rows
+   share the same fitted values, so they always line up.
+
+Acrylic is best-effort: if the platform cannot apply it, GPUI leaves the window opaque and
+the translucent palette simply reads as a darker/lighter solid surface. No feature depends
+on the blur being present.
+
 ### Settings
 
 `settings::load()` runs once at start. Changes (hidden files, sort, group, view, theme,

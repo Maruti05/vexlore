@@ -13,12 +13,12 @@ use std::time::SystemTime;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful,
-    Window, div, px, rgb, rgba, uniform_list,
+    Window, div, px, rgba, uniform_list,
 };
 use vexlore_core::format::{human_size, human_time};
 use vexlore_core::{Entry, GroupBy, Query};
 
-use super::{Explorer, Input};
+use super::{ColumnVisibility, Explorer, Input};
 use crate::settings::{ColumnWidths, ViewMode};
 use crate::theme::Palette;
 use crate::ui::file_icon;
@@ -165,6 +165,7 @@ impl ViewMode {
 pub struct Style {
     pub p: Palette,
     pub columns: ColumnWidths,
+    pub visible: ColumnVisibility,
     pub view: ViewMode,
     pub search_mode: bool,
     pub needle: String,
@@ -199,9 +200,11 @@ impl Explorer {
             }),
             _ => None,
         };
+        let (columns, visible) = self.fitted_columns();
         let style = Style {
             p,
-            columns: self.columns,
+            columns,
+            visible,
             view: self.view,
             search_mode: self.state.search_mode,
             needle: if self.state.search_mode {
@@ -246,10 +249,10 @@ fn group_header(p: Palette, label: &str, count: usize, height: f32) -> impl Into
         .px_3()
         .text_xs()
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(p.text_muted))
+        .text_color(rgba(p.text_muted))
         .whitespace_nowrap()
         .child(format!("{label}  ({count})"))
-        .child(div().flex_1().h(px(1.)).bg(rgb(p.border)))
+        .child(div().flex_1().h(px(1.)).bg(rgba(p.border)))
 }
 
 fn details_row(
@@ -272,7 +275,7 @@ fn details_row(
         details = details.child(
             div()
                 .text_xs()
-                .text_color(rgb(p.text_dim))
+                .text_color(rgba(p.text_dim))
                 .overflow_hidden()
                 .whitespace_nowrap()
                 .child(parent),
@@ -287,10 +290,10 @@ fn details_row(
         .h(px(ViewMode::Details.line_height()))
         .px_3()
         .border_l_2()
-        .border_color(rgb(if cursor { p.accent } else { p.bg }))
+        .border_color(rgba(if cursor { p.accent } else { p.bg }))
         .cursor_pointer()
-        .when(selected, |d| d.bg(rgb(p.selected)))
-        .hover(|s| s.bg(rgb(p.hover)))
+        .when(selected, |d| d.bg(rgba(p.selected)))
+        .hover(|s| s.bg(rgba(p.hover)))
         .child(
             div()
                 .flex()
@@ -303,17 +306,23 @@ fn details_row(
                 .child(file_icon(entry, p, 1.0))
                 .child(details),
         )
-        .child(cell_text(cols.modified, p.text_muted, human_time(entry.modified)))
-        .child(cell_text(cols.kind, p.text_muted, entry.type_label()))
-        .child(
-            div()
-                .w(px(cols.size))
-                .flex_none()
-                .flex()
-                .justify_end()
-                .text_color(rgb(p.text_muted))
-                .child(if entry.is_dir() { "—".to_owned() } else { human_size(entry.size) }),
-        )
+        .when(style.visible.modified, |d| {
+            d.child(cell_text(cols.modified, p.text_muted, human_time(entry.modified)))
+        })
+        .when(style.visible.kind, |d| {
+            d.child(cell_text(cols.kind, p.text_muted, entry.type_label()))
+        })
+        .when(style.visible.size, |d| {
+            d.child(
+                div()
+                    .w(px(cols.size))
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .text_color(rgba(p.text_muted))
+                    .child(if entry.is_dir() { "—".to_owned() } else { human_size(entry.size) }),
+            )
+        })
         .child(div().flex_1())
         .on_mouse_down(MouseButton::Right, context_on_right_click(view.clone(), index))
         .on_click(select_on_click(view, index))
@@ -324,7 +333,7 @@ fn cell_text(width: f32, color: u32, text: String) -> Div {
         .w(px(width))
         .flex_none()
         .pr_3()
-        .text_color(rgb(color))
+        .text_color(rgba(color))
         .overflow_hidden()
         .whitespace_nowrap()
         .child(text)
@@ -399,7 +408,7 @@ fn tile(
                 div().flex().flex_col().flex_1().min_w_0().child(name).child(
                     div()
                         .text_xs()
-                        .text_color(rgb(p.text_muted))
+                        .text_color(rgba(p.text_muted))
                         .whitespace_nowrap()
                         .overflow_hidden()
                         .child(format!(
@@ -428,10 +437,10 @@ fn tile(
         .p_1()
         .rounded_md()
         .border_1()
-        .border_color(rgb(if cursor { p.accent } else { p.bg }))
+        .border_color(rgba(if cursor { p.accent } else { p.bg }))
         .cursor_pointer()
-        .when(selected, |d| d.bg(rgb(p.selected)))
-        .hover(|s| s.bg(rgb(p.hover)))
+        .when(selected, |d| d.bg(rgba(p.selected)))
+        .hover(|s| s.bg(rgba(p.hover)))
         .child(body)
         .on_mouse_down(MouseButton::Right, context_on_right_click(view.clone(), index))
         .on_click(select_on_click(view, index))
@@ -459,14 +468,14 @@ fn rename_field(p: Palette, rename: &RenameState) -> Stateful<Div> {
         .max_w_full()
         .px_1()
         .rounded_sm()
-        .bg(rgb(p.surface_2))
+        .bg(rgba(p.surface_2))
         .border_1()
-        .border_color(rgb(p.accent))
+        .border_color(rgba(p.accent))
         .cursor_text()
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(text)
-        .child(div().flex_none().w(px(1.5)).h(px(14.)).bg(rgb(p.accent)))
+        .child(div().flex_none().w(px(1.5)).h(px(14.)).bg(rgba(p.accent)))
 }
 
 /// Mouse selection: single click selects, Ctrl toggles, Shift extends, double-click opens.
@@ -511,7 +520,7 @@ fn highlight(name: &str, needle: &str, accent: u32) -> Div {
             .child(name[..start].to_owned())
             .child(
                 div()
-                    .text_color(rgb(accent))
+                    .text_color(rgba(accent))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(name[start..end].to_owned()),
             )

@@ -101,6 +101,14 @@ Manual checklist before a release:
   - `img("icons/brand/x.svg")` for full-colour file-type logos. `img` rasterises the SVG
     with `resvg` and keeps its fills; `svg()` would flatten everything to one colour.
   - `window.focus(&handle)` to route keyboard input to the root view.
+  - `WindowBackgroundAppearance::Blurred` for the acrylic window, and `rgba(0xRRGGBBAA)`
+    for translucent glass. Palette colours already include alpha; do not wrap them with
+    `rgb()` (that drops the alpha byte and shifts the channels).
+  - `cx.observe_window_bounds(window, ...)` for resize work. Store the returned
+    `Subscription` on the view or it unsubscribes immediately. `animate_layout` tweens the
+    search/sidebar widths; keep side effects out of `render` (the observer is the hook).
+  - `shadow_sm`/`shadow_lg` and `linear_gradient` come from the GPUI prelude and keep the
+    glass panels readable without custom shaders.
 - Global hotkeys use `global-hotkey`. Create `GlobalHotKeyManager::new()` on the main thread
   and keep the manager alive on the view; dropping it unregisters the hotkey. Poll
   `GlobalHotKeyEvent::receiver().try_recv()` from a background task instead of blocking.

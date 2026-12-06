@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, ClickEvent, Context, ElementId, FontWeight, MouseButton, SharedString, div, px,
-    rgb, rgba,
+    rgba,
 };
 use vexlore_core::error::describe_io_error;
 use vexlore_fs::hash::{Algorithm, Checksums};
@@ -202,7 +202,7 @@ impl Explorer {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_color(rgb(p.text_muted))
+                    .text_color(rgba(p.text_muted))
                     .child(icon("refresh-cw", p.accent, 16.))
                     .child("Reading the file and computing both digests…")
                     .into_any_element(),
@@ -214,7 +214,7 @@ impl Explorer {
                     .flex()
                     .items_start()
                     .gap_2()
-                    .text_color(rgb(p.danger))
+                    .text_color(rgba(p.danger))
                     .child(icon("alert-triangle", p.danger, 16.))
                     .child(error.clone())
                     .into_any_element(),
@@ -238,7 +238,7 @@ impl Explorer {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(rgb(p.text_muted))
+                            .text_color(rgba(p.text_muted))
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .child(dialog.name.clone()),
@@ -279,42 +279,41 @@ impl Explorer {
             format!("{matched} matching · {mismatched} different · {failed} unreadable")
         };
 
-        let rows: Vec<AnyElement> =
-            dialog
-                .items
-                .iter()
-                .map(|item| {
-                    let (color, glyph) = match item.status {
-                        VerifyStatus::Match => (0x4c_af_50, "check"),
-                        VerifyStatus::Mismatch => (p.danger, "x"),
-                        VerifyStatus::Failed => (p.warning, "alert-triangle"),
-                        VerifyStatus::Pending => (p.text_dim, "refresh-cw"),
-                    };
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .py_1()
-                        .child(icon(glyph, color, 15.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .overflow_hidden()
-                                .whitespace_nowrap()
-                                .text_color(rgb(if item.status == VerifyStatus::Pending {
-                                    p.text_muted
-                                } else {
-                                    p.text
-                                }))
-                                .child(item.name.clone()),
-                        )
-                        .children(item.detail.as_ref().map(|detail| {
-                            div().text_xs().text_color(rgb(color)).child(detail.clone())
-                        }))
-                        .into_any_element()
-                })
-                .collect();
+        let rows: Vec<AnyElement> = dialog
+            .items
+            .iter()
+            .map(|item| {
+                let (color, glyph) = match item.status {
+                    VerifyStatus::Match => (0x4c_af_50, "check"),
+                    VerifyStatus::Mismatch => (p.danger, "x"),
+                    VerifyStatus::Failed => (p.warning, "alert-triangle"),
+                    VerifyStatus::Pending => (p.text_dim, "refresh-cw"),
+                };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .py_1()
+                    .child(icon(glyph, color, 15.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_color(rgba(if item.status == VerifyStatus::Pending {
+                                p.text_muted
+                            } else {
+                                p.text
+                            }))
+                            .child(item.name.clone()),
+                    )
+                    .children(item.detail.as_ref().map(|detail| {
+                        div().text_xs().text_color(rgba(color)).child(detail.clone())
+                    }))
+                    .into_any_element()
+            })
+            .collect();
 
         Some(modal(
             p,
@@ -324,7 +323,7 @@ impl Explorer {
                     .flex()
                     .flex_col()
                     .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child("Verify copy"))
-                    .child(div().text_xs().text_color(rgb(p.text_muted)).child(summary)),
+                    .child(div().text_xs().text_color(rgba(p.text_muted)).child(summary)),
             ),
             div().flex().flex_col().max_h(px(320.)).overflow_hidden().children(rows),
             dialog_button(
@@ -354,13 +353,13 @@ fn checksum_row(
         .gap_3()
         .p_2()
         .rounded_md()
-        .bg(rgb(p.surface_2))
+        .bg(rgba(p.surface_2))
         .child(
             div()
                 .w(px(70.))
                 .flex_none()
                 .text_xs()
-                .text_color(rgb(p.text_muted))
+                .text_color(rgba(p.text_muted))
                 .child(label.to_owned()),
         )
         .child(
@@ -369,7 +368,7 @@ fn checksum_row(
                 .min_w_0()
                 .font_family("Consolas")
                 .text_xs()
-                .text_color(rgb(p.text))
+                .text_color(rgba(p.text))
                 .child(SharedString::from(value.to_owned())),
         )
         .child(icon_button(
@@ -414,9 +413,10 @@ fn modal(
                 .flex_col()
                 .gap_4()
                 .rounded_xl()
-                .bg(rgb(p.surface))
+                .bg(rgba(p.popup))
                 .border_1()
-                .border_color(rgb(p.border))
+                .border_color(rgba(p.border))
+                .shadow_lg()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(heading)
