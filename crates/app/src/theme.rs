@@ -57,16 +57,16 @@ pub const DARK: Palette = Palette {
 };
 
 pub const LIGHT: Palette = Palette {
-    glow_a: 0xe9_f1_ff_c2,
-    glow_b: 0xf6_e9_ff_b3,
-    bg: 0xf3_f6_fb_b3,
-    sidebar: 0xff_ff_ff_a6,
-    surface: 0xff_ff_ff_d9,
-    popup: 0xff_ff_ff_f2,
-    surface_2: 0xff_ff_ff_99,
-    hover: 0x1b_24_40_12,
-    selected: 0x3b_63_e8_2e,
-    border: 0x1b_24_40_24,
+    glow_a: 0xdc_e9_ff_b3,
+    glow_b: 0xf3_e6_ff_a6,
+    bg: 0xf3_f6_fb_66,
+    sidebar: 0xff_ff_ff_5c,
+    surface: 0xff_ff_ff_8c,
+    popup: 0xff_ff_ff_f0,
+    surface_2: 0xf7_fa_ff_4d,
+    hover: 0x1b_24_40_14,
+    selected: 0x3b_63_e8_33,
+    border: 0x2a_3a_66_2e,
     text: 0x1a_1f_2e_ff,
     text_muted: 0x53_5c_6f_ff,
     text_dim: 0x7d_86_99_ff,
@@ -83,4 +83,88 @@ pub const LIGHT: Palette = Palette {
 #[must_use]
 pub fn palette(dark: bool) -> Palette {
     if dark { DARK } else { LIGHT }
+}
+
+impl Palette {
+    /// Applies the user's glass settings. With glass off, every panel becomes
+    /// fully opaque so text stays readable on machines without acrylic.
+    #[must_use]
+    pub fn glass(mut self, enabled: bool, opacity: f32) -> Self {
+        if !enabled {
+            return self.opaque();
+        }
+        let factor = opacity.clamp(0.2, 1.0);
+        for color in [
+            &mut self.glow_a,
+            &mut self.glow_b,
+            &mut self.bg,
+            &mut self.sidebar,
+            &mut self.surface,
+            &mut self.surface_2,
+            &mut self.hover,
+            &mut self.selected,
+            &mut self.border,
+        ] {
+            *color = scale_alpha(*color, factor);
+        }
+        self.border = with_min_alpha(self.border, 0x18);
+        self
+    }
+
+    fn opaque(mut self) -> Self {
+        for color in [
+            &mut self.glow_a,
+            &mut self.glow_b,
+            &mut self.bg,
+            &mut self.sidebar,
+            &mut self.surface,
+            &mut self.surface_2,
+            &mut self.hover,
+            &mut self.selected,
+            &mut self.border,
+        ] {
+            *color = with_min_alpha(*color, 0xFF);
+        }
+        self
+    }
+}
+
+fn scale_alpha(color: u32, factor: f32) -> u32 {
+    #[allow(clippy::cast_precision_loss)]
+    let alpha = (color & 0xFF) as f32 * factor;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let alpha = alpha.round().clamp(0., 255.) as u32;
+    (color & 0xFFFF_FF00) | alpha
+}
+
+fn with_min_alpha(color: u32, minimum: u32) -> u32 {
+    let alpha = (color & 0xFF).max(minimum);
+    (color & 0xFFFF_FF00) | alpha
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn alpha(color: u32) -> u32 {
+        color & 0xFF
+    }
+
+    #[test]
+    fn disabling_glass_makes_every_panel_opaque() {
+        let p = LIGHT.glass(false, 0.2);
+        for color in [p.glow_a, p.glow_b, p.bg, p.sidebar, p.surface, p.surface_2] {
+            assert_eq!(alpha(color), 0xFF);
+        }
+        assert_eq!(alpha(DARK.glass(false, 0.2).sidebar), 0xFF);
+    }
+
+    #[test]
+    fn frost_strength_changes_panel_alpha() {
+        let clear = LIGHT.glass(true, 0.2);
+        let frosted = LIGHT.glass(true, 1.0);
+        assert!(alpha(clear.surface) < alpha(frosted.surface));
+        assert_eq!(alpha(frosted.surface), alpha(LIGHT.surface));
+        assert!(alpha(clear.border) >= 0x18);
+    }
 }

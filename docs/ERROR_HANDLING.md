@@ -69,6 +69,11 @@ says so, and the back button still works.
 11. **The terminal cannot stall the UI.** PTY reads happen on a dedicated thread, the parser
     is fed from a 33 ms poll, and a dead child marks the session as exited instead of
     panicking.
+12. **Glass never blocks work.** If the DWM acrylic backdrop is unavailable, Vexlore logs a
+    warning, falls back to legacy blur, and everything remains readable. The user can turn
+    glass off entirely from Settings, which also makes every panel opaque.
+13. **Drive statistics are best-effort.** `sysinfo` runs on the device poll; a volume that
+    cannot be queried simply has no usage bar, and the rest of the sidebar keeps working.
 
 ## Panics
 

@@ -137,7 +137,7 @@ mod tests {
     fn modified_buckets() {
         let now = SystemTime::now();
         let hour_ago = now - Duration::from_secs(3600);
-        let year_ago = now - Duration::from_secs(365 * 86_400);
+        let year_ago = now - Duration::from_hours(365 * 24);
         assert_eq!(modified_key(Some(hour_ago), now).1, "Today");
         assert_eq!(modified_key(Some(year_ago), now).1, "Older");
         assert_eq!(modified_key(None, now).1, "Unknown date");

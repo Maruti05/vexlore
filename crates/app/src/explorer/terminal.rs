@@ -127,11 +127,11 @@ impl Terminal {
                 }
             }
         }
-        if !self.exited {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                self.exited = true;
-                changed = true;
-            }
+        if !self.exited
+            && let Ok(Some(_)) = self.child.try_wait()
+        {
+            self.exited = true;
+            changed = true;
         }
         changed
     }
@@ -364,10 +364,10 @@ impl Explorer {
                     .map(|text| text.as_bytes().to_vec()),
             }
         };
-        if let Some(bytes) = bytes {
-            if let Err(err) = terminal.write(&bytes) {
-                self.status = Some(format!("Terminal write failed: {err}"));
-            }
+        if let Some(bytes) = bytes
+            && let Err(err) = terminal.write(&bytes)
+        {
+            self.status = Some(format!("Terminal write failed: {err}"));
         }
         cx.notify();
         true

@@ -31,6 +31,18 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
+## Runtime libraries
+
+Vexlore uses two small MIT-licensed crates for native Windows integration:
+
+- [`sysinfo`](https://github.com/GuillaumeGomez/sysinfo) reads drive capacity for the
+  sidebar storage bars.
+- [`window-vibrancy`](https://github.com/tauri-apps/window-vibrancy) applies the Windows 11
+  DWM acrylic backdrop; it wraps the platform calls so Vexlore itself contains no `unsafe`.
+
+Both are MIT licensed and their full source and licence text are pinned in `Cargo.lock` /
+the Cargo registry.
+
 ## Rust crates
 
 The full dependency tree and its licences are recorded in `Cargo.lock` and checked with

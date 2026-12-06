@@ -15,6 +15,9 @@ It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework fr
 
 - A glassmorphism interface: the window uses Windows acrylic blur, with translucent,
   rounded panels floating over it. Light and dark glass themes, one click apart.
+- A Settings page for theme, acrylic blur, frost strength, hidden files, default view and
+  the terminal shell; changes apply live and save automatically.
+- Thin drive-usage bars in the sidebar (blue, with amber/red warnings as a disk fills).
 - Responsive layout: the search box, address bar and sidebar resize with the window using
   a short eased animation, the sidebar folds away on narrow windows, and Details columns
   drop Type/Size before the table can clip.

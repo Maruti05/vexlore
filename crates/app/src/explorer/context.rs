@@ -84,11 +84,11 @@ impl Explorer {
         y: f32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(index) = index {
-            if !self.state.selected.contains(&index) {
-                self.state.select_only(index);
-                self.last_cursor = Some(index);
-            }
+        if let Some(index) = index
+            && !self.state.selected.contains(&index)
+        {
+            self.state.select_only(index);
+            self.last_cursor = Some(index);
         }
         if matches!(self.input, Some(Input::Rename(_))) {
             self.commit_input(cx);

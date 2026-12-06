@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Div, FontWeight, MouseButton, Stateful, Window, div, px,
-    rgba,
+    AnyElement, App, ClickEvent, Context, Div, FontWeight, MouseButton, Stateful, Window, div,
+    linear_color_stop, linear_gradient, px, rgba,
 };
 use vexlore_core::error::{Severity, UserError};
 use vexlore_core::format::human_size;
 use vexlore_core::{Entry, GroupBy, SortKey};
+use vexlore_fs::DriveSpace;
 
 use super::content::Layout;
 use super::{Column, Explorer, Input, Menu, MenuAction};
@@ -26,7 +27,7 @@ const COMMAND_BAR_H: f32 = 42.;
 const DROPDOWN_W: f32 = 40.;
 const DROPDOWN_GAP: f32 = 4.;
 const MENU_PANEL_W: f32 = 200.;
-const SIDEBAR_NARROW: f32 = 120.;
+const SIDEBAR_NARROW: f32 = 96.;
 const GROUPS: [GroupBy; 4] = [GroupBy::None, GroupBy::Type, GroupBy::Modified, GroupBy::Size];
 const SORT_KEYS: [SortKey; 4] = [SortKey::Name, SortKey::Modified, SortKey::Type, SortKey::Size];
 
@@ -510,16 +511,93 @@ impl Explorer {
             cx,
         ));
         for (index, drive) in self.drives.iter().enumerate() {
-            sidebar = sidebar.child(self.sidebar_item(
-                p,
-                ("drive", index),
-                &drive.name,
-                "hard-drive",
-                Location::Folder(drive.path.clone()),
-                cx,
-            ));
+            sidebar = sidebar.child(self.drive_item(p, ("drive", index), drive, cx));
         }
+        sidebar = sidebar.child(div().flex_1()).child(self.settings_item(p, cx));
         sidebar
+    }
+
+    /// A drive row with the Windows-style thin capacity bar underneath.
+    fn drive_item(
+        &self,
+        p: Palette,
+        id: (&'static str, usize),
+        drive: &Entry,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let target = Location::Folder(drive.path.clone());
+        let active = self.state.location == target;
+        let letter = drive.path.to_string_lossy().chars().next().map(|c| c.to_ascii_uppercase());
+        let space = letter.and_then(|letter| self.drive_space.get(&letter).copied());
+        let mut row = div()
+            .id(id)
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap_1()
+            .h(px(44.))
+            .px_3()
+            .rounded_md()
+            .cursor_pointer()
+            .when(active, |d| d.bg(rgba(p.selected)))
+            .hover(|style| style.bg(rgba(p.hover)))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.navigate(target.clone(), true, cx);
+            }));
+        if let Some(space) = space {
+            let detail = format!(
+                "{} free of {} ({}% used)",
+                human_size(space.free),
+                human_size(space.total),
+                used_percent(space),
+            );
+            row = row.tooltip(crate::ui::tip(p, &detail));
+        }
+        let mut label = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(icon("hard-drive", if active { p.accent } else { p.icon_drive }, 16.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .whitespace_nowrap()
+                    .child(drive.name.clone()),
+            );
+        if let Some(space) = space {
+            label = label.child(
+                div()
+                    .flex_none()
+                    .text_xs()
+                    .text_color(rgba(p.text_dim))
+                    .child(format!("{}%", used_percent(space))),
+            );
+        }
+        row = row.child(label);
+        if let Some(space) = space {
+            row = row.child(usage_bar(p, space, self.sidebar_width));
+        }
+        row
+    }
+
+    fn settings_item(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .id("settings-open")
+            .flex()
+            .items_center()
+            .gap_3()
+            .h(px(34.))
+            .px_3()
+            .rounded_md()
+            .cursor_pointer()
+            .when(self.settings_open, |d| d.bg(rgba(p.selected)))
+            .hover(|style| style.bg(rgba(p.hover)))
+            .tooltip(crate::ui::tip(p, "Settings (Ctrl+,)"))
+            .child(icon("settings", if self.settings_open { p.accent } else { p.icon }, 16.))
+            .child(div().min_w_0().overflow_hidden().whitespace_nowrap().child("Settings"))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_settings(cx)))
     }
 
     fn sidebar_item(
@@ -913,6 +991,43 @@ impl Explorer {
 
 fn section_or_divider(p: Palette, label: &str, narrow: bool) -> Div {
     if narrow { div().h(px(1.)).mx_2().my_2().bg(rgba(p.border)) } else { section_label(p, label) }
+}
+
+fn used_percent(space: DriveSpace) -> u32 {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let percent = (space.used_ratio() * 100.).round() as u32;
+    percent.min(100)
+}
+
+/// The thin blue bar under each drive, mirroring Windows Explorer.
+fn usage_bar(p: Palette, space: DriveSpace, sidebar_width: f32) -> Div {
+    let track = (sidebar_width - 86.).max(12.);
+    let ratio = space.used_ratio().clamp(0., 1.);
+    let colour = if ratio >= 0.92 {
+        p.danger
+    } else if ratio >= 0.8 {
+        p.warning
+    } else {
+        p.accent
+    };
+    let fill = div().h_full().w(px(track * ratio)).rounded_full();
+    let fill = if ratio >= 0.8 {
+        fill.bg(rgba(colour))
+    } else {
+        fill.bg(linear_gradient(
+            90.,
+            linear_color_stop(rgba(0x7d_b8_ff_ff), 0.),
+            linear_color_stop(rgba(colour), 1.),
+        ))
+    };
+    div()
+        .h(px(3.))
+        .w_full()
+        .ml(px(28.))
+        .mr(px(2.))
+        .rounded_full()
+        .bg(rgba(0x80_8a_9e_33))
+        .child(fill)
 }
 
 fn separator(p: Palette) -> AnyElement {

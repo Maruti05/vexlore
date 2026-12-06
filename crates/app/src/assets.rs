@@ -60,6 +60,7 @@ const ICONS: &[(&str, &[u8])] = icons![
     "scissors",
     "search",
     "send",
+    "settings",
     "share",
     "sun",
     "terminal",

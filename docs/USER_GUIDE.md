@@ -23,6 +23,19 @@ bar, a theme button and the search box.
 The **command row** puts the common file actions within reach. Every button shows only
 an icon; hover it to see the action and its keyboard shortcut in a tooltip.
 
+| Button | What it does |
+|--------|--------------|
+| New | Creates a folder and starts renaming it |
+| Cut / Copy / Paste | Move or duplicate the selection into the current folder |
+| Rename | Renames the single selected item in place |
+| Delete | Asks for confirmation, then moves the selection to the Recycle Bin |
+| Copy path | Copies the full path of the selection |
+| Checksums | Shows SHA-256 and MD5 for the selected file |
+| Terminal | Opens the built-in PowerShell / CMD / WSL / Git Bash pane |
+
+Buttons are dimmed when they do not apply, for example Cut with nothing selected. On the
+right of the same row are the **Sort**, **Group** and **View** menus.
+
 ## Glass and window resizing
 
 Vexlore uses a glassmorphism interface: the window asks Windows for acrylic blur, and the
@@ -43,18 +56,21 @@ The layout is responsive. As you resize the window:
 Acrylic blur needs Windows 10 version 1803 or newer. If your system or graphics driver
 cannot provide it, the same layout is drawn on a solid tinted background.
 
-| Button | What it does |
-|--------|--------------|
-| New | Creates a folder and starts renaming it |
-| Cut / Copy / Paste | Move or duplicate the selection into the current folder |
-| Rename | Renames the single selected item in place |
-| Delete | Asks for confirmation, then moves the selection to the Recycle Bin |
-| Copy path | Copies the full path of the selection |
-| Checksums | Shows SHA-256 and MD5 for the selected file |
-| Terminal | Opens the built-in PowerShell / CMD / WSL / Git Bash pane |
+## Settings
 
-Buttons are dimmed when they do not apply, for example Cut with nothing selected. On the
-right of the same row are the **Sort**, **Group** and **View** menus.
+Open Settings with the gear at the bottom of the sidebar, **Ctrl + ,**, or the Settings
+item below the drives. Everything applies immediately and is saved automatically.
+
+| Setting | What it does |
+|---------|--------------|
+| Theme | System, Light or Dark glass. |
+| Acrylic blur | Turns the blurred desktop backdrop on or off. With it off, panels are solid. |
+| Frost strength | Adjusts how opaque the glass panels are, from 20% (very clear) to 100%. |
+| Hidden and system files | Same as Ctrl + H. |
+| Default view | The view mode every folder starts in. |
+| Shell | The shell new terminal panes launch (PowerShell, CMD, WSL, Git Bash). |
+
+Press **Esc** or click outside the page to close it.
 
 ## Views
 
@@ -198,6 +214,7 @@ large files to an external drive.
 | Ctrl + L | Edit the address bar |
 | Ctrl + H | Show or hide hidden and system files |
 | Ctrl + T | Open a terminal in the current folder |
+| Ctrl + , | Open Settings |
 | Ctrl + Space | Open quick search inside Vexlore |
 | Ctrl + Alt + Space | Open quick search from any application |
 | Ctrl + ` | Show or hide the built-in terminal pane |
@@ -226,6 +243,10 @@ with the cursor at the end.
 Vexlore re-checks drives every few seconds. A USB stick, external drive or SD card appears in
 **This PC** and the sidebar as soon as Windows gives it a drive letter, and disappears when it
 is ejected. All the usual actions (rename, delete, copy, paste, open) work on those drives.
+
+Each drive row shows a thin usage bar and the percentage used. The bar is blue, turning
+amber when the drive is over 80% full and red over 92%; hover the drive for the exact free
+and total sizes.
 
 Phones that connect over MTP do not get a drive letter, so they are not shown yet; see the
 roadmap.

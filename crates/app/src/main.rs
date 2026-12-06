@@ -43,7 +43,7 @@ fn launch(cx: &mut App) {
             traffic_light_position: None,
         }),
         window_min_size: Some(size(px(720.), px(480.))),
-        window_background: WindowBackgroundAppearance::Blurred,
+        window_background: WindowBackgroundAppearance::Transparent,
         app_id: Some("Vexlore".to_owned()),
         ..Default::default()
     };

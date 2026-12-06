@@ -46,7 +46,7 @@ impl Render for Tip {
 
 /// Builds the closure `Div::tooltip` expects, so every control can share the
 /// same compact style without repeating the view definition.
-fn tip(p: Palette, text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + use<> {
+pub(crate) fn tip(p: Palette, text: &str) -> impl Fn(&mut Window, &mut App) -> AnyView + use<> {
     let text = text.to_owned();
     move |_window, cx| {
         let text = text.clone();
@@ -147,6 +147,67 @@ pub fn dropdown_button(
         button = button.tooltip(tip(p, tooltip_text));
     }
     button
+}
+
+/// Compact on/off switch used by the settings page.
+#[must_use]
+pub fn switch(
+    p: Palette,
+    id: impl Into<gpui::ElementId>,
+    on: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let knob = if on { 20. } else { 4. };
+    div()
+        .id(id)
+        .relative()
+        .w(px(38.))
+        .h(px(22.))
+        .rounded_full()
+        .cursor_pointer()
+        .bg(rgba(if on { p.accent } else { p.surface_2 }))
+        .border_1()
+        .border_color(rgba(if on { p.accent } else { p.border }))
+        .child(
+            div()
+                .absolute()
+                .left(px(knob))
+                .top(px(3.))
+                .w(px(14.))
+                .h(px(14.))
+                .rounded_full()
+                .bg(rgb(0xff_ff_ff))
+                .shadow_sm(),
+        )
+        .on_click(on_click)
+}
+
+/// Small selectable pill used for theme, view and shell choices.
+#[must_use]
+pub fn chip(
+    p: Palette,
+    id: impl Into<gpui::ElementId>,
+    label: &str,
+    selected: bool,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .h(px(26.))
+        .px_3()
+        .rounded_md()
+        .text_xs()
+        .cursor_pointer()
+        .when(selected, |d| d.bg(rgba(p.accent)).text_color(rgb(0xff_ff_ff)))
+        .when(!selected, |d| {
+            d.bg(rgba(p.surface_2))
+                .text_color(rgba(p.text_muted))
+                .hover(|style| style.bg(rgba(p.hover)))
+        })
+        .child(label.to_owned())
+        .on_click(on_click)
 }
 
 /// One row in a dropdown menu. `checked` shows a tick on the left.

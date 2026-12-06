@@ -12,8 +12,10 @@ mod content;
 mod context;
 mod dialogs;
 mod quick;
+mod settings_page;
 mod terminal;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
@@ -23,11 +25,12 @@ use gpui::prelude::*;
 use gpui::{
     AnyWindowHandle, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Render, ScrollStrategy, Subscription,
-    UniformListScrollHandle, Window, WindowAppearance, div, linear_color_stop, linear_gradient, px,
-    rgba,
+    UniformListScrollHandle, Window, WindowAppearance, WindowBackgroundAppearance, div,
+    linear_color_stop, linear_gradient, px, rgba,
 };
 use vexlore_core::error::{Severity, UserError, describe_io_error};
 use vexlore_core::{Entry, GroupBy, Query, SortKey, SortSpec};
+use vexlore_fs::DriveSpace;
 use vexlore_fs::ops::{self, OpError};
 use vexlore_fs::places::{QuickLink, quick_access};
 use vexlore_fs::shell;
@@ -48,8 +51,10 @@ const SEARCH_MIN: f32 = 190.;
 const SEARCH_MAX: f32 = 380.;
 /// Below this window width the sidebar folds away so the files keep room.
 const SIDEBAR_AUTO_COLLAPSE: f32 = 760.;
-const SIDEBAR_ANIM: Duration = Duration::from_millis(180);
-const ANIM_FRAME: Duration = Duration::from_millis(12);
+const SIDEBAR_ANIM: Duration = Duration::from_millis(260);
+/// Shorter tween while dragging a window edge, so it tracks the pointer.
+const RESIZE_ANIM: Duration = Duration::from_millis(120);
+const ANIM_FRAME: Duration = Duration::from_millis(8);
 /// How often drives are re-probed so USB sticks and SD cards appear on their own.
 const DEVICE_POLL: Duration = Duration::from_secs(3);
 
@@ -187,6 +192,14 @@ pub struct Explorer {
     window_handle: Option<AnyWindowHandle>,
     viewport_w: f32,
     viewport_h: f32,
+    /// User glass preferences, mirrored from settings for instant palette changes.
+    glass: bool,
+    glass_opacity: f32,
+    /// Last appearance pushed to the platform; avoids calling DWM every frame.
+    applied_glass: Option<bool>,
+    settings_open: bool,
+    /// Capacity bars for the sidebar drives, keyed by upper-case letter.
+    drive_space: HashMap<char, DriveSpace>,
 }
 
 impl Explorer {
@@ -250,6 +263,11 @@ impl Explorer {
             window_handle: None,
             viewport_w: 1200.,
             viewport_h: 780.,
+            glass: settings.glass,
+            glass_opacity: settings.glass_opacity,
+            applied_glass: None,
+            settings_open: false,
+            drive_space: HashMap::new(),
         };
         let start = start.filter(|path| path.is_dir()).map_or(Location::ThisPc, Location::Folder);
         this.navigate(start, true, cx);
@@ -265,15 +283,32 @@ impl Explorer {
     fn watch_devices(cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             loop {
-                let drives =
-                    cx.background_executor().spawn(async { vexlore_fs::list_drives() }).await;
-                if this.update(cx, |this, cx| this.sync_drives(drives, cx)).is_err() {
+                let (drives, spaces) = cx
+                    .background_executor()
+                    .spawn(async { (vexlore_fs::list_drives(), vexlore_fs::drive_spaces()) })
+                    .await;
+                if this
+                    .update(cx, |this, cx| {
+                        this.sync_drives(drives, cx);
+                        this.sync_spaces(spaces, cx);
+                    })
+                    .is_err()
+                {
                     break;
                 }
                 cx.background_executor().timer(DEVICE_POLL).await;
             }
         })
         .detach();
+    }
+
+    /// Updates drive capacity bars; notifies only when a value actually moved.
+    fn sync_spaces(&mut self, spaces: HashMap<char, DriveSpace>, cx: &mut Context<Self>) {
+        if self.drive_space == spaces {
+            return;
+        }
+        self.drive_space = spaces;
+        cx.notify();
     }
 
     /// Applies a drive rescan. Only a real connect/disconnect changes anything,
@@ -314,7 +349,7 @@ impl Explorer {
                 WindowAppearance::Dark | WindowAppearance::VibrantDark
             ),
         };
-        theme::palette(dark)
+        theme::palette(dark).glass(self.glass, self.glass_opacity)
     }
 
     /// Returns the cached line layout, rebuilding it only when rows, view or columns changed.
@@ -328,10 +363,10 @@ impl Explorer {
             search: self.state.search_mode,
             len: rows.len(),
         };
-        if let Some((cached, layout)) = &self.layout {
-            if *cached == key {
-                return Arc::clone(layout);
-            }
+        if let Some((cached, layout)) = &self.layout
+            && *cached == key
+        {
+            return Arc::clone(layout);
         }
         let per_line = if self.view.is_grid() { columns } else { 1 };
         let layout =
@@ -374,15 +409,15 @@ impl Explorer {
         if let (Location::ThisPc, Ok(drives)) = (&self.state.location, &result) {
             self.drives.clone_from(drives);
         }
-        if self.state.apply_listing(generation, result) {
-            if let Some(path) = self.pending_select.take() {
-                let rename = std::mem::take(&mut self.rename_pending);
-                if let Some(index) = self.state.index_of(&path) {
-                    self.state.select_only(index);
-                    self.pending_scroll = true;
-                    if rename {
-                        self.start_rename(path);
-                    }
+        if self.state.apply_listing(generation, result)
+            && let Some(path) = self.pending_select.take()
+        {
+            let rename = std::mem::take(&mut self.rename_pending);
+            if let Some(index) = self.state.index_of(&path) {
+                self.state.select_only(index);
+                self.pending_scroll = true;
+                if rename {
+                    self.start_rename(path);
                 }
             }
         }
@@ -532,7 +567,7 @@ impl Explorer {
             self.sidebar_override = false;
         }
         let target = self.sidebar_target(self.viewport_w);
-        self.animate_layout(search_width_for(self.viewport_w), target, cx);
+        self.animate_layout(search_width_for(self.viewport_w), target, SIDEBAR_ANIM, cx);
         self.persist_settings(cx);
     }
 
@@ -547,7 +582,13 @@ impl Explorer {
 
     /// Eases the search box and sidebar to new widths after a window resize or
     /// a sidebar toggle, using ease-out cubic. A newer change cancels the tween.
-    fn animate_layout(&mut self, search_target: f32, sidebar_target: f32, cx: &mut Context<Self>) {
+    fn animate_layout(
+        &mut self,
+        search_target: f32,
+        sidebar_target: f32,
+        duration: Duration,
+        cx: &mut Context<Self>,
+    ) {
         if (self.search_w - search_target).abs() < 0.5
             && (self.sidebar_width - sidebar_target).abs() < 0.5
         {
@@ -562,9 +603,8 @@ impl Explorer {
             let start = Instant::now();
             loop {
                 cx.background_executor().timer(ANIM_FRAME).await;
-                let progress =
-                    (start.elapsed().as_secs_f32() / SIDEBAR_ANIM.as_secs_f32()).min(1.0);
-                let eased = 1.0 - (1.0 - progress).powi(3);
+                let progress = (start.elapsed().as_secs_f32() / duration.as_secs_f32()).min(1.0);
+                let eased = progress * progress * (3.0 - 2.0 * progress);
                 let keep_going = this
                     .update(cx, |this, cx| {
                         if this.layout_anim != id {
@@ -605,7 +645,7 @@ impl Explorer {
                 this.sidebar_override = false;
             }
             let sidebar = this.sidebar_target(width);
-            this.animate_layout(search_width_for(width), sidebar, cx);
+            this.animate_layout(search_width_for(width), sidebar, RESIZE_ANIM, cx);
         }));
     }
 
@@ -652,6 +692,8 @@ impl Explorer {
             group_by: self.state.group_by,
             pinned: self.pinned.clone(),
             terminal_shell: self.terminal_shell,
+            glass: self.glass,
+            glass_opacity: self.glass_opacity,
         };
         cx.background_executor()
             .spawn(async move {
@@ -1114,6 +1156,13 @@ impl Explorer {
             return;
         }
 
+        if self.settings_open {
+            if key == "escape" || (ctrl && matches!(key, "," | "comma")) {
+                self.close_settings(cx);
+            }
+            return;
+        }
+
         if self.confirm_delete.is_some() {
             match key {
                 "escape" => self.cancel_delete(cx),
@@ -1263,6 +1312,10 @@ impl Explorer {
                 self.open_terminal_here();
                 true
             }
+            ("," | "comma", true, false, false) => {
+                self.open_settings(cx);
+                true
+            }
             ("b", true, false, false) => {
                 self.toggle_sidebar(cx);
                 true
@@ -1295,12 +1348,15 @@ impl Explorer {
             _ => false,
         };
 
-        if !handled && !ctrl && !alt && !mods.platform {
-            if let Some(text) = typed {
-                self.begin_search_input(cx);
-                self.buffer.push_str(text);
-                self.on_buffer_changed(cx);
-            }
+        if !handled
+            && !ctrl
+            && !alt
+            && !mods.platform
+            && let Some(text) = typed
+        {
+            self.begin_search_input(cx);
+            self.buffer.push_str(text);
+            self.on_buffer_changed(cx);
         }
         cx.notify();
     }
@@ -1343,6 +1399,20 @@ impl Explorer {
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.palette(window, cx);
+        if self.applied_glass != Some(self.glass) {
+            if self.glass {
+                window.set_background_appearance(WindowBackgroundAppearance::Transparent);
+                if let Err(err) = window_vibrancy::apply_acrylic(&*window, None) {
+                    tracing::warn!(error = %err, "system acrylic unavailable; using legacy blur");
+                    window.set_background_appearance(WindowBackgroundAppearance::Blurred);
+                }
+            } else {
+                let _ = window_vibrancy::clear_acrylic(&*window);
+                window.set_background_appearance(WindowBackgroundAppearance::Opaque);
+            }
+            self.applied_glass = Some(self.glass);
+            window.refresh();
+        }
         self.watch_bounds(window, cx);
         let window: &Window = window;
         let viewport = window.viewport_size();
@@ -1433,6 +1503,7 @@ impl Render for Explorer {
             .children(self.render_checksum_dialog(p, cx))
             .children(self.render_verify_dialog(p, cx))
             .children(self.render_quick_search(p, window, cx))
+            .children(self.render_settings(p, cx))
     }
 }
 

@@ -30,6 +30,7 @@ tracing-appender.workspace = true
 global-hotkey.workspace = true
 portable-pty.workspace = true
 vt100.workspace = true
+window-vibrancy.workspace = true
 
 [build-dependencies]
 

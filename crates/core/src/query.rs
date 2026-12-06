@@ -106,10 +106,10 @@ impl Query {
             self.excludes.push(term.to_lowercase());
             return;
         }
-        if let Some((key, value)) = text.split_once(':') {
-            if self.apply_operator(&key.to_lowercase(), value) {
-                return;
-            }
+        if let Some((key, value)) = text.split_once(':')
+            && self.apply_operator(&key.to_lowercase(), value)
+        {
+            return;
         }
         if !text.is_empty() {
             self.includes.push(text.to_lowercase());

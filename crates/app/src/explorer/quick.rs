@@ -247,23 +247,23 @@ impl Explorer {
                 true
             }
             "up" => {
-                if let Some(quick) = &mut self.quick_search {
-                    if !quick.results.is_empty() {
-                        quick.selected = if quick.selected == 0 {
-                            quick.results.len() - 1
-                        } else {
-                            quick.selected - 1
-                        };
-                    }
+                if let Some(quick) = &mut self.quick_search
+                    && !quick.results.is_empty()
+                {
+                    quick.selected = if quick.selected == 0 {
+                        quick.results.len() - 1
+                    } else {
+                        quick.selected - 1
+                    };
                 }
                 cx.notify();
                 true
             }
             "down" => {
-                if let Some(quick) = &mut self.quick_search {
-                    if !quick.results.is_empty() {
-                        quick.selected = (quick.selected + 1) % quick.results.len();
-                    }
+                if let Some(quick) = &mut self.quick_search
+                    && !quick.results.is_empty()
+                {
+                    quick.selected = (quick.selected + 1) % quick.results.len();
                 }
                 cx.notify();
                 true

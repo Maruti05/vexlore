@@ -10,9 +10,11 @@ pub mod listing;
 pub mod ops;
 pub mod places;
 pub mod shell;
+pub mod space;
 
 pub use archive::compress_to_zip;
 pub use hash::{Algorithm, Checksums, checksums, hash_file};
 pub use listing::{build_entry, list_dir, list_drives};
 pub use ops::OpError;
 pub use places::{QuickLink, quick_access};
+pub use space::{DriveSpace, drive_spaces};

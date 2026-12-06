@@ -114,7 +114,7 @@ impl Default for ColumnWidths {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub show_hidden: bool,
@@ -128,6 +128,38 @@ pub struct Settings {
     pub pinned: Vec<PathBuf>,
     /// Last shell chosen for the built-in terminal.
     pub terminal_shell: ShellKind,
+    /// Draw the acrylic window and translucent panels.
+    #[serde(default = "default_glass")]
+    pub glass: bool,
+    /// How strongly panels are frosted, `0.2..=1.0`.
+    #[serde(default = "default_frost")]
+    pub glass_opacity: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            show_hidden: false,
+            sort: SortSpec::default(),
+            theme: ThemeMode::default(),
+            columns: ColumnWidths::default(),
+            sidebar_collapsed: false,
+            view: ViewMode::default(),
+            group_by: GroupBy::default(),
+            pinned: Vec::new(),
+            terminal_shell: ShellKind::default(),
+            glass: default_glass(),
+            glass_opacity: default_frost(),
+        }
+    }
+}
+
+const fn default_glass() -> bool {
+    true
+}
+
+const fn default_frost() -> f32 {
+    0.9
 }
 
 #[must_use]
@@ -143,8 +175,11 @@ pub fn load() -> Settings {
 #[must_use]
 pub fn load_from(path: &Path) -> Settings {
     match fs::read_to_string(path) {
-        Ok(text) => match toml::from_str(&text) {
-            Ok(settings) => settings,
+        Ok(text) => match toml::from_str::<Settings>(&text) {
+            Ok(mut settings) => {
+                settings.glass_opacity = settings.glass_opacity.clamp(0.2, 1.0);
+                settings
+            }
             Err(err) => {
                 tracing::warn!(error = %err, "settings file is invalid; using defaults");
                 Settings::default()
@@ -186,6 +221,8 @@ mod tests {
             sidebar_collapsed: true,
             view: ViewMode::Tiles,
             group_by: GroupBy::Type,
+            glass: false,
+            glass_opacity: 0.5,
             ..Settings::default()
         };
         save_to(&settings, &file).expect("save");
@@ -205,5 +242,31 @@ mod tests {
         assert_eq!(ThemeMode::System.next(), ThemeMode::Light);
         assert_eq!(ThemeMode::Light.next(), ThemeMode::Dark);
         assert_eq!(ThemeMode::Dark.next(), ThemeMode::System);
+    }
+
+    #[test]
+    fn glass_is_enabled_by_default() {
+        let settings = Settings::default();
+        assert!(settings.glass);
+        assert!((settings.glass_opacity - 0.9).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn missing_glass_fields_fall_back_to_defaults() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("settings.toml");
+        fs::write(&file, "show_hidden = true").expect("write");
+        let settings = load_from(&file);
+        assert!(settings.show_hidden);
+        assert!(settings.glass);
+        assert!((settings.glass_opacity - 0.9).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn frost_is_clamped_on_load() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("settings.toml");
+        fs::write(&file, "glass_opacity = 0.01").expect("write");
+        assert!((load_from(&file).glass_opacity - 0.2).abs() < f32::EPSILON);
     }
 }

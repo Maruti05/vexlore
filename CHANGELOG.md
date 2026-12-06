@@ -19,6 +19,11 @@ All notable changes are documented here. The format follows
   pasted files against their sources.
 - ZIP compression via **Compress to ZIP**, with unique names and folder-tree support.
 - Pin any folder to a new **Pinned** sidebar section; the list is saved in settings.
+- A Settings page (gear at the bottom of the sidebar, or **Ctrl + ,**) with theme, acrylic
+  blur, frost strength, hidden files, default view and terminal shell. Changes apply live
+  and save automatically.
+- Thin per-drive storage bars in the sidebar with the used percentage; blue normally,
+  amber above 80% and red above 92%.
 - Official full-colour brand logos for file types (Python, Rust, Java, Dart/Flutter,
   TypeScript, React, Go, C/C++, HTML/CSS, Markdown, PDF, Office, images, media, archives and
   more), from Material Icon Theme (MIT). Types without a logo keep a coloured badge.
@@ -52,9 +57,13 @@ All notable changes are documented here. The format follows
 ### Changed
 - Glassmorphism visual refresh: the window uses Windows acrylic blur with translucent,
   rounded panels, soft shadows and a light/dark glass palette.
+- The acrylic is applied with the Windows 11 DWM system backdrop (`window-vibrancy`), so
+  the light theme is visibly frosted too. A Settings switch turns it off, and the frost
+  slider adjusts panel opacity.
 - Responsive layout: the address bar, search box and sidebar follow the window with a
-  short eased animation, the sidebar auto-collapses below a narrow breakpoint, and Details
-  hides Type and Size before columns can clip.
+  smooth ease-in-out animation (260 ms for toggles, 120 ms while dragging the window), the
+  sidebar auto-collapses below a narrow breakpoint, and Details hides Type and Size before
+  columns can clip.
 - The toolbars are icon-only now. Hovering any button shows a tooltip with the action and
   its keyboard shortcut, and the theme switcher sits next to the sidebar toggle.
 - Smaller release binary: LTO, one codegen unit, no debug info, and a slimmer logging stack.

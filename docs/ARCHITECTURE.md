@@ -160,15 +160,24 @@ last copy** hashes both sides with SHA-256 and reports Match, Mismatch or Failed
 
 ### Glass and responsive layout
 
-The window is created with `WindowBackgroundAppearance::Blurred`, which GPUI maps to the
-Windows acrylic accent on the native window handle (`ACCENT_ENABLE_ACRYLICBLURBEHIND`).
-Everything drawn inside it is therefore composited over a blurred desktop. The palette in
-`theme.rs` stores `0xRRGGBBAA` values and call sites use `gpui::rgba`; translucent panel
-colours, thin light borders and `shadow_*` utilities produce the glass layers. Toolbars,
-the sidebar and the file area are rounded floating panels separated by a small gutter.
-Popups (menus, dialogs, quick search, tooltips) use a denser `popup` colour so text stays
-readable even when the backdrop is busy. `gpui::linear_gradient` supplies the tinted
-backdrop wash (blue at the top-left, violet at the bottom-right).
+Glass starts at the platform window. `main.rs` creates the window with a transparent
+background; on the first render `explorer::mod` calls `window_vibrancy::apply_acrylic`,
+which uses the Windows 11 DWM system backdrop (`DWMSBT_TRANSIENTWINDOW`, build 22621+) and
+falls back to the legacy accent on older Windows. The crate is a safe wrapper: the
+workspace still forbids `unsafe` in our own code. If acrylic cannot be applied, Vexlore
+logs a warning and falls back to GPUI's legacy blur.
+
+Everything drawn inside is composited over that blur. The palette in `theme.rs` stores
+`0xRRGGBBAA` values and call sites use `gpui::rgba`; translucent panel colours, thin light
+borders and `shadow_*` utilities produce the glass layers. Toolbars, the sidebar and the
+file area are rounded floating panels separated by a small gutter. Popups (menus, dialogs,
+quick search, tooltips) use a denser `popup` colour so text stays readable even when the
+backdrop is busy. `gpui::linear_gradient` supplies the tinted backdrop wash.
+
+Glass is user-configurable. `Settings { glass, glass_opacity }` is mirrored on the view;
+`Palette::glass` multiplies the alpha of backgrounds, borders and tints by the frost
+strength, or makes every panel fully opaque when acrylic is switched off. The settings page
+flips the DWM backdrop and persists the choice on change.
 
 Responsive sizes are derived from the window viewport and eased with the same tween that
 animates the sidebar:
@@ -177,17 +186,23 @@ animates the sidebar:
 2. `watch_bounds` registers `cx.observe_window_bounds` once. On a real size change it
    computes `search_width_for(width)` (≈26% of the window, clamped to 190–380 px) and
    `expanded_sidebar_width(width)` (≈19%, clamped to 196–260 px), then `animate_layout`
-   tweens both values over 180 ms with ease-out cubic. A newer resize cancels the old tween
-   through a generation counter.
+   tweens both values. Sidebar toggles use 260 ms and resizes use 120 ms, both with
+   smoothstep easing; a newer change cancels the old tween through a generation counter.
 3. Below 760 px the sidebar auto-collapses to its icon rail. The toggle button opens it as
    a temporary drawer and the next breakpoint crossing resets that override.
 4. `fit_columns` keeps the Details table honest: Name absorbs slack first; below 720 px of
    file area Type and Size are hidden; below 470 px only Name remains. The header and rows
    share the same fitted values, so they always line up.
 
-Acrylic is best-effort: if the platform cannot apply it, GPUI leaves the window opaque and
-the translucent palette simply reads as a darker/lighter solid surface. No feature depends
-on the blur being present.
+### Drive storage
+
+`vexlore_fs::space::drive_spaces` asks `sysinfo` for mounted volumes and returns
+`DriveSpace { total, free }` keyed by drive letter. The device poll that already refreshes
+the drive list every three seconds also refreshes these values on the background executor;
+`sync_spaces` compares the map and only notifies when a number changed. The sidebar draws
+a 3 px rounded bar under each drive, with the used percentage beside the name and a tooltip
+showing exact free/total sizes. The bar is blue normally, amber above 80% and red above
+92%, matching Explorer's warning behaviour.
 
 ### Settings
 

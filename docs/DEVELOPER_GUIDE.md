@@ -109,6 +109,11 @@ Manual checklist before a release:
     search/sidebar widths; keep side effects out of `render` (the observer is the hook).
   - `shadow_sm`/`shadow_lg` and `linear_gradient` come from the GPUI prelude and keep the
     glass panels readable without custom shaders.
+  - Acrylic uses `window_vibrancy::apply_acrylic(&window, None)` on the Windows 11 DWM
+    backdrop, with a legacy fallback. `window` implements `HasWindowHandle`, so no raw
+    handle or `unsafe` is needed. Clear it with `clear_acrylic` when glass is disabled.
+  - Drive capacity comes from `sysinfo` through `vexlore_fs::drive_spaces`; it runs on the
+    background executor with the drive poll.
 - Global hotkeys use `global-hotkey`. Create `GlobalHotKeyManager::new()` on the main thread
   and keep the manager alive on the view; dropping it unregisters the hotkey. Poll
   `GlobalHotKeyEvent::receiver().try_recv()` from a background task instead of blocking.

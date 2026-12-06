@@ -10,7 +10,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 license = "MIT"
 authors = ["Vexlore contributors"]
 repository = "https://github.com/your-org/vexlore"
@@ -39,6 +39,12 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 rfd = "0.15"
+# Drive capacity for the sidebar storage bars. Disk enumeration is a small
+# dependency that uses the OS directly instead of `unsafe` in our crates.
+sysinfo = { version = "0.39", default-features = false, features = ["disk"] }
+# Native acrylic/Mica on Windows. The crate is a safe wrapper; our own crates
+# still forbid unsafe.
+window-vibrancy = "0.8"
 
 # Feature crates: checksums, ZIP compression, global hotkey and an embedded terminal.
 # None of these link `unsafe` code into a workspace member; the lint applies to
