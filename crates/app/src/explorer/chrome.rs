@@ -502,11 +502,6 @@ impl Explorer {
                 ));
             }
         }
-        sidebar = sidebar.child(section_or_divider(p, "Smart folders", narrow));
-        for (index, folder) in self.smart_folders.iter().enumerate() {
-            sidebar = sidebar.child(self.smart_item(p, index, folder, narrow, cx));
-        }
-        sidebar = sidebar.child(self.new_smart_item(p, narrow, cx));
         sidebar = sidebar.child(section_or_divider(p, "Devices", narrow)).child(self.sidebar_item(
             p,
             ("this-pc", 0),
@@ -518,6 +513,11 @@ impl Explorer {
         for (index, drive) in self.drives.iter().enumerate() {
             sidebar = sidebar.child(self.drive_item(p, ("drive", index), drive, cx));
         }
+        sidebar = sidebar.child(section_or_divider(p, "Smart folders", narrow));
+        for (index, folder) in self.smart_folders.iter().enumerate() {
+            sidebar = sidebar.child(self.smart_item(p, index, folder, narrow, cx));
+        }
+        sidebar = sidebar.child(self.new_smart_item(p, narrow, cx));
         sidebar = sidebar.child(div().flex_1()).child(self.settings_item(p, cx));
         sidebar
     }
@@ -532,6 +532,8 @@ impl Explorer {
     ) -> impl IntoElement + use<> {
         let target = Location::Folder(drive.path.clone());
         let active = self.state.location == target;
+        // The rail hides labels; keep the bar out of it so nothing overflows.
+        let expanded = self.sidebar_width > SIDEBAR_NARROW + 8.;
         let letter = drive.path.to_string_lossy().chars().next().map(|c| c.to_ascii_uppercase());
         let space = letter.and_then(|letter| self.drive_space.get(&letter).copied());
         let mut row = div()
@@ -540,7 +542,7 @@ impl Explorer {
             .flex_col()
             .justify_center()
             .gap_1()
-            .h(px(44.))
+            .h(px(if expanded { 44. } else { 32. }))
             .px_3()
             .rounded_md()
             .cursor_pointer()
@@ -571,7 +573,7 @@ impl Explorer {
                     .whitespace_nowrap()
                     .child(drive.name.clone()),
             );
-        if let Some(space) = space {
+        if expanded && let Some(space) = space {
             label = label.child(
                 div()
                     .flex_none()
@@ -581,7 +583,7 @@ impl Explorer {
             );
         }
         row = row.child(label);
-        if let Some(space) = space {
+        if expanded && let Some(space) = space {
             row = row.child(usage_bar(p, space, self.sidebar_width));
         }
         row
@@ -1092,7 +1094,9 @@ fn used_percent(space: DriveSpace) -> u32 {
 
 /// The thin blue bar under each drive, mirroring Windows Explorer.
 fn usage_bar(p: Palette, space: DriveSpace, sidebar_width: f32) -> Div {
-    let track = (sidebar_width - 86.).max(12.);
+    // The item has px_3 (24) and the bar is inset by the icon (28). Subtract
+    // both plus a 2 px breathing gap so the track can never leave the row.
+    let track = (sidebar_width - 70.).max(12.);
     let ratio = space.used_ratio().clamp(0., 1.);
     let colour = if ratio >= 0.92 {
         p.danger
@@ -1111,14 +1115,7 @@ fn usage_bar(p: Palette, space: DriveSpace, sidebar_width: f32) -> Div {
             linear_color_stop(rgba(colour), 1.),
         ))
     };
-    div()
-        .h(px(3.))
-        .w_full()
-        .ml(px(28.))
-        .mr(px(2.))
-        .rounded_full()
-        .bg(rgba(0x80_8a_9e_33))
-        .child(fill)
+    div().h(px(3.)).w(px(track)).ml(px(28.)).rounded_full().bg(rgba(0x80_8a_9e_33)).child(fill)
 }
 
 fn separator(p: Palette) -> AnyElement {

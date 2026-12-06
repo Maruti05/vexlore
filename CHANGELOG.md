@@ -59,6 +59,9 @@ All notable changes are documented here. The format follows
 - Resizable columns: drag the right edge of a column header. Widths are saved.
 
 ### Fixed
+- The drive capacity bar stays inside the sidebar row and disappears with the collapsed
+  icon rail, along with its percentage.
+- Smart folders now sit below the Devices section in the sidebar.
 - Row values now line up with their column headers.
 - Deleting no longer crashes the app: the Recycle Bin helper now uses a multi-threaded COM
   apartment, matching the worker thread GPUI runs file operations on.
