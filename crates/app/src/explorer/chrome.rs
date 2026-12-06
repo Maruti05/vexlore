@@ -6,11 +6,11 @@ use std::sync::Arc;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, ClickEvent, Context, Div, FontWeight, MouseButton, Stateful, Window, div,
-    linear_color_stop, linear_gradient, px, rgba,
+    linear_color_stop, linear_gradient, px, rgb, rgba,
 };
 use vexlore_core::error::{Severity, UserError};
 use vexlore_core::format::human_size;
-use vexlore_core::{Entry, GroupBy, SortKey};
+use vexlore_core::{ColorLabel, Entry, GroupBy, SortKey};
 use vexlore_fs::DriveSpace;
 
 use super::content::Layout;
@@ -513,6 +513,13 @@ impl Explorer {
         for (index, drive) in self.drives.iter().enumerate() {
             sidebar = sidebar.child(self.drive_item(p, ("drive", index), drive, cx));
         }
+        let used_colors = self.tags.used_colors();
+        if !used_colors.is_empty() {
+            sidebar = sidebar.child(section_or_divider(p, "Colours", narrow));
+            for (color, count) in used_colors {
+                sidebar = sidebar.child(self.color_item(p, color, count, narrow, cx));
+            }
+        }
         sidebar = sidebar.child(section_or_divider(p, "Smart folders", narrow));
         for (index, folder) in self.smart_folders.iter().enumerate() {
             sidebar = sidebar.child(self.smart_item(p, index, folder, narrow, cx));
@@ -673,6 +680,59 @@ impl Explorer {
                 )
             })
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_smart_dialog(cx)))
+    }
+
+    fn color_item(
+        &self,
+        p: Palette,
+        color: ColorLabel,
+        count: usize,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let active = self.is_color_active(color);
+        div()
+            .id(("colour", color as usize))
+            .flex()
+            .items_center()
+            .gap_3()
+            .h(px(30.))
+            .px_3()
+            .rounded_md()
+            .cursor_pointer()
+            .when(active, |d| d.bg(rgba(p.selected)))
+            .hover(|style| style.bg(rgba(p.hover)))
+            .tooltip(crate::ui::tip(p, &format!("Show {} labelled items", color.label())))
+            .child(
+                div()
+                    .w(px(10.))
+                    .h(px(10.))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(rgb(color.rgb()))
+                    .shadow_sm(),
+            )
+            .when(!narrow, |d| {
+                d.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_xs()
+                        .child(color.label()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_xs()
+                        .text_color(rgba(p.text_dim))
+                        .child(count.to_string()),
+                )
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.open_color_label(color, cx);
+            }))
     }
 
     fn settings_item(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {

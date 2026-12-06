@@ -51,17 +51,18 @@ impl ColorLabel {
         }
     }
 
-    /// `0xRRGGBB` used by the UI for dots and swatches.
+    /// `0xRRGGBB` used by the UI for dots and swatches. These are the standard
+    /// saturated macOS system colours so labels read clearly on both themes.
     #[must_use]
     pub const fn rgb(self) -> u32 {
         match self {
-            Self::Red => 0xe5_48_4d,
-            Self::Orange => 0xf7_6b_15,
-            Self::Yellow => 0xe2_b9_3b,
-            Self::Green => 0x30_a4_6c,
-            Self::Blue => 0x3e_63_dd,
-            Self::Purple => 0x8e_4e_c6,
-            Self::Gray => 0x8b_8d_98,
+            Self::Red => 0xff_3b_30,
+            Self::Orange => 0xff_95_00,
+            Self::Yellow => 0xff_cc_00,
+            Self::Green => 0x34_c7_59,
+            Self::Blue => 0x00_7a_ff,
+            Self::Purple => 0xaf_52_de,
+            Self::Gray => 0x8e_8e_93,
         }
     }
 
@@ -185,6 +186,24 @@ impl TagIndex {
         self.entries.iter()
     }
 
+    /// Number of items carrying a particular colour label.
+    #[must_use]
+    pub fn count_color(&self, color: ColorLabel) -> usize {
+        self.entries.values().filter(|info| info.color == Some(color)).count()
+    }
+
+    /// Colours currently in use, in palette order.
+    #[must_use]
+    pub fn used_colors(&self) -> Vec<(ColorLabel, usize)> {
+        ColorLabel::ALL
+            .into_iter()
+            .filter_map(|color| {
+                let count = self.count_color(color);
+                (count > 0).then_some((color, count))
+            })
+            .collect()
+    }
+
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
@@ -234,5 +253,17 @@ mod tests {
         index.move_subtree(Path::new(r"C:\work\a.txt"), Path::new(r"C:\work\b.txt"));
         assert!(index.get(Path::new(r"C:\work\b.txt")).is_some());
         assert!(index.get(Path::new(r"C:\work\a.txt")).is_none());
+    }
+
+    #[test]
+    fn counts_labels_in_use() {
+        let mut index = TagIndex::default();
+        index.set(PathBuf::from("a"), TagInfo { tags: Vec::new(), color: Some(ColorLabel::Red) });
+        index.set(PathBuf::from("b"), TagInfo { tags: Vec::new(), color: Some(ColorLabel::Red) });
+        index.set(PathBuf::from("c"), TagInfo { tags: Vec::new(), color: Some(ColorLabel::Blue) });
+        index.set(PathBuf::from("d"), TagInfo { tags: vec!["work".into()], color: None });
+        assert_eq!(index.count_color(ColorLabel::Red), 2);
+        assert_eq!(index.count_color(ColorLabel::Green), 0);
+        assert_eq!(index.used_colors(), vec![(ColorLabel::Red, 2), (ColorLabel::Blue, 1)]);
     }
 }

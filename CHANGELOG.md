@@ -59,6 +59,11 @@ All notable changes are documented here. The format follows
 - Resizable columns: drag the right edge of a column header. Widths are saved.
 
 ### Fixed
+- Colour labels now use the full macOS system palette (vivid red, orange, yellow, green,
+  blue, purple and gray), with larger swatches and tooltips. Colours in use appear in a
+  **Colours** section under Devices; clicking one filters the current folder by that label.
+- The tag field is now click-to-focus and shows a caret and focus ring; the placeholder no
+  longer looks like typed text.
 - The drive capacity bar stays inside the sidebar row and disappears with the collapsed
   icon rail, along with its percentage.
 - Smart folders now sit below the Devices section in the sidebar.

@@ -216,6 +216,7 @@ pub struct Explorer {
     smart_folders: Vec<SmartFolder>,
     smart_dialog: Option<smart::SmartDialog>,
     active_smart: Option<usize>,
+    active_color: Option<vexlore_core::ColorLabel>,
     undo_stack: Vec<undo::UndoAction>,
 }
 
@@ -290,6 +291,7 @@ impl Explorer {
             smart_folders: settings.smart_folders.clone(),
             smart_dialog: None,
             active_smart: None,
+            active_color: None,
             undo_stack: Vec::new(),
         };
         let start = start.filter(|path| path.is_dir()).map_or(Location::ThisPc, Location::Folder);
@@ -402,6 +404,7 @@ impl Explorer {
 
     fn navigate(&mut self, target: Location, record_history: bool, cx: &mut Context<Self>) {
         self.active_smart = None;
+        self.active_color = None;
         self.cancel_search();
         self.close_input();
         self.state.clear_search();
@@ -806,6 +809,7 @@ impl Explorer {
         }
         self.buffer_selected = false;
         self.active_smart = None;
+        self.active_color = None;
         self.input = Some(Input::Search);
         cx.notify();
     }
@@ -892,6 +896,7 @@ impl Explorer {
         self.state.clear_search();
         self.state.clear_selection();
         self.active_smart = None;
+        self.active_color = None;
         cx.notify();
     }
 
@@ -904,6 +909,7 @@ impl Explorer {
 
     fn run_search(&mut self, cx: &mut Context<Self>) {
         self.active_smart = None;
+        self.active_color = None;
         let query = Query::parse(&self.buffer);
         if query.is_empty() {
             self.cancel_search();

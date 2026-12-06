@@ -211,7 +211,9 @@ showing exact free/total sizes. The bar is blue normally, amber above 80% and re
 `app::metadata`; changes clone the index behind an `Arc`, persist on a background thread
 and notify. Rename/move call `TagIndex::move_subtree`, copy/send-to use
 `copy_subtree`, and an undone copy drops the new records. Rows and tiles read the same
-`Arc<TagIndex>` to draw the colour dot and `#tag +n` badge.
+`Arc<TagIndex>` to draw the colour dot and `#tag +n` badge. The sidebar's **Colours**
+section is derived from `TagIndex::used_colors`; clicking a row runs a `color:` search from
+the current folder, with the active colour kept on the view alongside smart folders.
 
 `Query` grew tag/colour/date predicates and category shortcuts. The search worker receives
 the `Arc<TagIndex>` inside `SearchRequest` and calls `Query::matches_in`, so `untagged`,

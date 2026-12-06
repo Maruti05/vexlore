@@ -136,10 +136,14 @@ to the folder. Results are capped at 5,000 matches; narrow the query if you see 
 ## Tags and colour labels
 
 Select one or more items and choose **Tags and colour label** from the right-click menu.
-Pick one of the seven colour dots (or ∅ for none), type tags separated by commas, and
-press **Enter** or **Save**. The tags are applied to the whole selection.
+Pick one of the seven macOS-style colour dots (or ∅ for none), type tags separated by
+commas, and press **Enter** or **Save**. Click the tag field first if you want to place the
+caret; the focused field shows an accent border and a caret. Tags are applied to the whole
+selection.
 
 Tagged items show a small colour dot before the name and a tag badge such as `#work +1`.
+Every colour currently in use appears in the **Colours** section under Devices, with the
+number of labelled items. Click a colour to search the current folder for that label.
 Tags are stored by path in `%APPDATA%\Vexlore\metadata.toml` and follow the file through
 Vexlore's rename, move and copy operations.
 

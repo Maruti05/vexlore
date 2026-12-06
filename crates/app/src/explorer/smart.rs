@@ -108,6 +108,7 @@ impl Explorer {
         self.buffer.clone_from(&folder.query);
         self.start_search_at(root, Query::parse(&folder.query), cx);
         self.active_smart = Some(index);
+        self.active_color = None;
         self.status = Some(format!("Smart folder: {}", folder.name));
         cx.notify();
     }

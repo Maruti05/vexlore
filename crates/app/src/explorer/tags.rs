@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use gpui::{AnyElement, ClickEvent, Context, FontWeight, MouseButton, div, px, rgb, rgba};
-use vexlore_core::{ColorLabel, TagInfo};
+use vexlore_core::{ColorLabel, Query, TagInfo};
 
 use super::Explorer;
 use super::chrome::dialog_button;
+use crate::state::Location;
 use crate::theme::Palette;
 use crate::ui::icon;
 
@@ -22,6 +23,7 @@ pub struct TagDialog {
     pub paths: Vec<PathBuf>,
     pub tags: String,
     pub color: Option<ColorLabel>,
+    pub input_focused: bool,
 }
 
 impl Explorer {
@@ -34,7 +36,7 @@ impl Explorer {
             .tags
             .get(&paths[0])
             .map_or_else(|| (String::new(), None), |info| (info.tags.join(", "), info.color));
-        self.tag_dialog = Some(TagDialog { paths, tags, color });
+        self.tag_dialog = Some(TagDialog { paths, tags, color, input_focused: true });
         cx.notify();
     }
 
@@ -61,10 +63,39 @@ impl Explorer {
             Some(format!("{} tag(s) and colour updated on {count} item(s)", info.tags.len()));
         if self.state.search_mode {
             let active = self.active_smart;
+            let color = self.active_color;
             self.run_search(cx);
             self.active_smart = active;
+            self.active_color = color;
         }
         cx.notify();
+    }
+
+    /// Runs a recursive search for everything carrying `color`.
+    pub(super) fn open_color_label(&mut self, color: ColorLabel, cx: &mut Context<Self>) {
+        let root = match &self.state.location {
+            Location::Folder(path) => Some(path.clone()),
+            Location::ThisPc => dirs::home_dir(),
+        };
+        let Some(root) = root else {
+            self.report(vexlore_core::UserError::new(
+                "No folder to search",
+                "Open a drive or folder first.",
+                vexlore_core::Severity::Info,
+            ));
+            return;
+        };
+        self.navigate(Location::Folder(root.clone()), true, cx);
+        self.buffer = format!("color:{}", color.key());
+        self.start_search_at(root, Query::parse(&self.buffer), cx);
+        self.active_smart = None;
+        self.active_color = Some(color);
+        self.status = Some(format!("{} labelled items", color.label()));
+        cx.notify();
+    }
+
+    pub(super) fn is_color_active(&self, color: ColorLabel) -> bool {
+        self.active_color == Some(color) && self.state.search_mode
     }
 
     /// Saves the tag index in the background; failures are logged, never fatal.
@@ -99,12 +130,14 @@ impl Explorer {
                 true
             }
             "backspace" => {
+                dialog.input_focused = true;
                 dialog.tags.pop();
                 cx.notify();
                 true
             }
             _ => {
                 if !command && let Some(text) = typed {
+                    dialog.input_focused = true;
                     dialog.tags.push_str(text);
                     cx.notify();
                     return true;
@@ -222,8 +255,19 @@ impl Explorer {
                             .rounded_md()
                             .bg(rgba(p.surface_2))
                             .border_1()
-                            .border_color(rgba(p.accent))
+                            .border_color(rgba(if dialog.input_focused {
+                                p.accent
+                            } else {
+                                p.border
+                            }))
                             .cursor_text()
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                if let Some(dialog) = &mut this.tag_dialog {
+                                    dialog.input_focused = true;
+                                }
+                                window.focus(&this.focus);
+                                cx.notify();
+                            }))
                             .child(icon("tag", p.text_dim, 14.))
                             .child(
                                 div()
@@ -232,9 +276,22 @@ impl Explorer {
                                     .overflow_hidden()
                                     .whitespace_nowrap()
                                     .child(if dialog.tags.is_empty() {
-                                        "work, urgent".to_owned()
+                                        div()
+                                            .text_color(rgba(p.text_dim))
+                                            .child(if dialog.input_focused {
+                                                "Add tags, separated by commas|"
+                                            } else {
+                                                "Add tags, separated by commas"
+                                            })
+                                            .into_any_element()
                                     } else {
-                                        format!("{}▏", dialog.tags)
+                                        div()
+                                            .child(format!(
+                                                "{}{}",
+                                                dialog.tags,
+                                                if dialog.input_focused { "|" } else { "" }
+                                            ))
+                                            .into_any_element()
                                     }),
                             ),
                     )
@@ -291,28 +348,43 @@ impl Explorer {
         selected: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let fill = color.map_or_else(|| p.surface_2, ColorLabel::rgb);
+        let fill: gpui::Background = if let Some(color) = color {
+            rgb(color.rgb()).into()
+        } else {
+            rgba(p.surface_2).into()
+        };
+        let name = color.map_or("No colour", ColorLabel::label);
+        let text = if color.is_none() {
+            "∅"
+        } else if selected {
+            "✓"
+        } else {
+            ""
+        };
+        let text_color = if color.is_none() {
+            p.text_muted
+        } else if matches!(color, Some(ColorLabel::Yellow)) {
+            0x1a_1a_1a
+        } else {
+            0xff_ff_ff
+        };
         div()
             .id(("swatch", color.map_or(0, |color| color as usize + 1)))
             .flex()
             .items_center()
             .justify_center()
-            .w(px(26.))
-            .h(px(26.))
+            .w(px(30.))
+            .h(px(30.))
             .rounded_full()
             .cursor_pointer()
-            .bg(rgba(fill))
+            .tooltip(crate::ui::tip(p, name))
+            .bg(fill)
             .border_2()
-            .border_color(rgba(if selected { p.accent } else { p.border }))
+            .border_color(rgba(if selected { p.text } else { p.border }))
+            .shadow_sm()
             .text_xs()
-            .text_color(rgb(0xff_ff_ff))
-            .child(if color.is_none() {
-                "∅".to_owned()
-            } else if selected {
-                "✓".to_owned()
-            } else {
-                String::new()
-            })
+            .text_color(rgb(text_color))
+            .child(text.to_owned())
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.set_tag_color(color, cx);
             }))
