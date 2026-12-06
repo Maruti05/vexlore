@@ -133,6 +133,9 @@ Each result shows its folder under its name. Press **Esc** to leave search and r
 to the folder. Results are capped at 5,000 matches; narrow the query if you see the note
 "showing first 5,000 matches".
 
+Press **Ctrl + A** while the search box is focused to select the whole query (the text is
+highlighted); **Backspace** then clears it and returns to the folder in one step.
+
 ## Tags and colour labels
 
 Select one or more items and choose **Tags and colour label** from the right-click menu.

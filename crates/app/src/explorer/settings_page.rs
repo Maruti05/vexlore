@@ -246,6 +246,10 @@ impl Explorer {
                 .items_center()
                 .justify_center()
                 .bg(rgba(0x00_00_00_66))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.close_settings(cx)))
                 .child(panel)
                 .into_any_element(),

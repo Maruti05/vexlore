@@ -62,6 +62,12 @@ All notable changes are documented here. The format follows
 - Colour labels now use the full macOS system palette (vivid red, orange, yellow, green,
   blue, purple and gray), with larger swatches and tooltips. Colours in use appear in a
   **Colours** section under Devices; clicking one filters the current folder by that label.
+- **Ctrl + A** in the search box now selects the whole query (shown highlighted), and
+  **Backspace** clears it and leaves search in one step. The address bar and rename field
+  behave the same way.
+- Modal pages (Settings, tag and smart-folder editors, checksum/verify dialogs and quick
+  search) now occlude the window and swallow right-clicks and wheel events, so they can no
+  longer open menus or scroll the file list underneath.
 - The tag field is now click-to-focus and shows a caret and focus ring; the placeholder no
   longer looks like typed text.
 - The drive capacity bar stays inside the sidebar row and disappears with the collapsed

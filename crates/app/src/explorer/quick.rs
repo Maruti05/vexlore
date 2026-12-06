@@ -392,6 +392,9 @@ impl Explorer {
                 .flex()
                 .justify_center()
                 .bg(rgba(0x00_00_00_88))
+                .occlude()
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, cx| {

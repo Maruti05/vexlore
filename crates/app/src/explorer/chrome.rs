@@ -428,7 +428,9 @@ impl Explorer {
                 if self.search_w < 270. { "Search" } else { "Search  (ext:rs  size:>1mb  -draft)" };
             div().text_color(rgba(p.text_dim)).child(hint)
         } else {
-            div().child(format!("{}{}", self.buffer, if editing { "▏" } else { "" }))
+            div()
+                .when(editing && self.buffer_selected, |d| d.bg(rgba(p.selected)).rounded_sm())
+                .child(format!("{}{}", self.buffer, if editing { "▏" } else { "" }))
         };
         div()
             .id("search")
@@ -1039,6 +1041,10 @@ impl Explorer {
                 .items_center()
                 .justify_center()
                 .bg(rgba(0x00_00_00_66))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+                .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.cancel_delete(cx);
                 }))
@@ -1056,6 +1062,7 @@ impl Explorer {
                         .border_color(rgba(p.border))
                         .shadow_lg()
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .child(
                             div()

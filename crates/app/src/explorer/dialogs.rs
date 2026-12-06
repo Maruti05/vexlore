@@ -401,6 +401,10 @@ fn modal(
         .items_center()
         .justify_center()
         .bg(rgba(0x00_00_00_66))
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_scroll_wheel(|_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(|_this, _: &ClickEvent, _, cx| {
             cx.stop_propagation();
         }))
@@ -418,6 +422,7 @@ fn modal(
                 .border_color(rgba(p.border))
                 .shadow_lg()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(heading)
                 .child(body)
