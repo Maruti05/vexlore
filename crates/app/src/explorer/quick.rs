@@ -6,6 +6,7 @@
 //! shown). Enter navigates straight to the match.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 
@@ -159,6 +160,7 @@ impl Explorer {
             root: quick.root.clone(),
             query,
             include_hidden: self.state.show_hidden,
+            tags: Arc::clone(&self.tags),
             limit: QUICK_LIMIT,
         });
         quick.handle = Some(handle);

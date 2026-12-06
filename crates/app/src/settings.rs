@@ -114,6 +114,16 @@ impl Default for ColumnWidths {
     }
 }
 
+/// A saved query shown in the sidebar. `scope` is the root to search; `None`
+/// means the user's home folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmartFolder {
+    pub name: String,
+    pub query: String,
+    #[serde(default)]
+    pub scope: Option<PathBuf>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -134,6 +144,9 @@ pub struct Settings {
     /// How strongly panels are frosted, `0.2..=1.0`.
     #[serde(default = "default_frost")]
     pub glass_opacity: f32,
+    /// Saved queries shown under Smart folders.
+    #[serde(default = "default_smart_folders")]
+    pub smart_folders: Vec<SmartFolder>,
 }
 
 impl Default for Settings {
@@ -150,6 +163,7 @@ impl Default for Settings {
             terminal_shell: ShellKind::default(),
             glass: default_glass(),
             glass_opacity: default_frost(),
+            smart_folders: default_smart_folders(),
         }
     }
 }
@@ -160,6 +174,26 @@ const fn default_glass() -> bool {
 
 const fn default_frost() -> f32 {
     0.9
+}
+
+fn default_smart_folders() -> Vec<SmartFolder> {
+    vec![
+        SmartFolder {
+            name: "Large files".to_owned(),
+            query: "size:>100mb".to_owned(),
+            scope: None,
+        },
+        SmartFolder {
+            name: "Images this week".to_owned(),
+            query: "type:image modified:thisweek".to_owned(),
+            scope: None,
+        },
+        SmartFolder {
+            name: "Untagged files".to_owned(),
+            query: "untagged type:file".to_owned(),
+            scope: None,
+        },
+    ]
 }
 
 #[must_use]
@@ -249,6 +283,15 @@ mod tests {
         let settings = Settings::default();
         assert!(settings.glass);
         assert!((settings.glass_opacity - 0.9).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn smart_folder_examples_are_seeded() {
+        let names: Vec<String> =
+            Settings::default().smart_folders.iter().map(|f| f.name.clone()).collect();
+        assert!(names.iter().any(|name| name.contains("Large files")));
+        assert!(names.iter().any(|name| name.contains("Images this week")));
+        assert!(names.iter().any(|name| name.contains("Untagged")));
     }
 
     #[test]

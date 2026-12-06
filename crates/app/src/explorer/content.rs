@@ -13,10 +13,10 @@ use std::time::SystemTime;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Stateful,
-    Window, div, px, rgba, uniform_list,
+    Window, div, px, rgb, rgba, uniform_list,
 };
 use vexlore_core::format::{human_size, human_time};
-use vexlore_core::{Entry, GroupBy, Query};
+use vexlore_core::{ColorLabel, Entry, GroupBy, Query, TagIndex, TagInfo};
 
 use super::{ColumnVisibility, Explorer, Input};
 use crate::settings::{ColumnWidths, ViewMode};
@@ -166,6 +166,7 @@ pub struct Style {
     pub p: Palette,
     pub columns: ColumnWidths,
     pub visible: ColumnVisibility,
+    pub tags: Arc<TagIndex>,
     pub view: ViewMode,
     pub search_mode: bool,
     pub needle: String,
@@ -205,6 +206,7 @@ impl Explorer {
             p,
             columns,
             visible,
+            tags: Arc::clone(&self.tags),
             view: self.view,
             search_mode: self.state.search_mode,
             needle: if self.state.search_mode {
@@ -281,6 +283,7 @@ fn details_row(
                 .child(parent),
         );
     }
+    let tag_info = style.tags.get(&entry.path);
 
     div()
         .id(("row", index))
@@ -299,12 +302,16 @@ fn details_row(
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap_3()
+                .gap_2()
                 .w(px(cols.name))
                 .min_w_0()
                 .overflow_hidden()
                 .child(file_icon(entry, p, 1.0))
-                .child(details),
+                .when_some(tag_info.and_then(|info| info.color), |d, color| {
+                    d.child(color_dot(color))
+                })
+                .child(details)
+                .children(tag_info.and_then(|info| tag_badge(p, info))),
         )
         .when(style.visible.modified, |d| {
             d.child(cell_text(cols.modified, p.text_muted, human_time(entry.modified)))
@@ -326,6 +333,33 @@ fn details_row(
         .child(div().flex_1())
         .on_mouse_down(MouseButton::Right, context_on_right_click(view.clone(), index))
         .on_click(select_on_click(view, index))
+}
+
+fn color_dot(color: ColorLabel) -> Div {
+    div().w(px(8.)).h(px(8.)).flex_none().rounded_full().bg(rgb(color.rgb()))
+}
+
+fn tag_badge(p: Palette, info: &TagInfo) -> Option<Div> {
+    let first = info.tags.first()?;
+    let extra = info.tags.len().saturating_sub(1);
+    Some(
+        div()
+            .flex_none()
+            .max_w(px(160.))
+            .flex()
+            .items_center()
+            .gap_1()
+            .px(px(6.))
+            .h(px(18.))
+            .rounded_full()
+            .bg(rgba(p.surface_2))
+            .text_xs()
+            .text_color(rgba(p.text_muted))
+            .whitespace_nowrap()
+            .overflow_hidden()
+            .child(format!("#{first}"))
+            .when(extra > 0, |d| d.child(format!("+{extra}"))),
+    )
 }
 
 fn cell_text(width: f32, color: u32, text: String) -> Div {
@@ -378,6 +412,7 @@ fn tile(
             .into_any_element(),
     };
 
+    let tag_dot = style.tags.get(&entry.path).and_then(|info| info.color).map(color_dot);
     let body = match style.view {
         ViewMode::Medium | ViewMode::Large => div()
             .flex()
@@ -388,7 +423,16 @@ fn tile(
             .w_full()
             .h_full()
             .child(file_icon(entry, p, scale))
-            .child(div().max_w_full().min_w_0().child(name)),
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .max_w_full()
+                    .min_w_0()
+                    .children(tag_dot)
+                    .child(name),
+            ),
         ViewMode::Tiles => div()
             .flex()
             .items_center()
@@ -405,18 +449,28 @@ fn tile(
                     .child(file_icon(entry, p, scale)),
             )
             .child(
-                div().flex().flex_col().flex_1().min_w_0().child(name).child(
-                    div()
-                        .text_xs()
-                        .text_color(rgba(p.text_muted))
-                        .whitespace_nowrap()
-                        .overflow_hidden()
-                        .child(format!(
-                            "{} · {}",
-                            entry.type_label(),
-                            if entry.is_dir() { "—".to_owned() } else { human_size(entry.size) }
-                        )),
-                ),
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().flex().items_center().gap_1().children(tag_dot).child(name))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba(p.text_muted))
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .child(format!(
+                                "{} · {}",
+                                entry.type_label(),
+                                if entry.is_dir() {
+                                    "—".to_owned()
+                                } else {
+                                    human_size(entry.size)
+                                }
+                            )),
+                    ),
             ),
         _ => div()
             .flex()
@@ -426,7 +480,16 @@ fn tile(
             .h_full()
             .px_2()
             .child(file_icon(entry, p, scale))
-            .child(div().flex_1().min_w_0().child(name)),
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .flex_1()
+                    .min_w_0()
+                    .children(tag_dot)
+                    .child(name),
+            ),
     };
 
     div()

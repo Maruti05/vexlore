@@ -103,6 +103,105 @@ pub fn move_to_trash(path: &Path) -> Result<(), OpError> {
     trash::delete(path).map_err(|err| OpError::Trash(err.to_string()))
 }
 
+/// A Recycle Bin entry remembered so the delete can be undone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashedItem {
+    pub id: std::ffi::OsString,
+    pub name: std::ffi::OsString,
+    pub original_parent: PathBuf,
+    pub time_deleted: i64,
+}
+
+impl TrashedItem {
+    #[must_use]
+    pub fn original_path(&self) -> PathBuf {
+        self.original_parent.join(&self.name)
+    }
+}
+
+impl From<trash::TrashItem> for TrashedItem {
+    fn from(item: trash::TrashItem) -> Self {
+        Self {
+            id: item.id,
+            name: item.name,
+            original_parent: item.original_parent,
+            time_deleted: item.time_deleted,
+        }
+    }
+}
+
+impl From<&TrashedItem> for trash::TrashItem {
+    fn from(item: &TrashedItem) -> Self {
+        Self {
+            id: item.id.clone(),
+            name: item.name.clone(),
+            original_parent: item.original_parent.clone(),
+            time_deleted: item.time_deleted,
+        }
+    }
+}
+
+/// Sends several paths to the Recycle Bin and returns the entries needed to
+/// restore them. Listing the bin after the delete is how the `trash` crate
+/// exposes item identifiers; matching by original path avoids picking up older
+/// deletions.
+pub fn trash_paths(paths: &[PathBuf]) -> Result<Vec<TrashedItem>, OpError> {
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+        .saturating_sub(2);
+    for path in paths {
+        move_to_trash(path)?;
+    }
+    let wanted: std::collections::BTreeSet<String> =
+        paths.iter().map(|path| path.to_string_lossy().to_lowercase()).collect();
+    match trash::os_limited::list() {
+        Ok(items) => Ok(items
+            .into_iter()
+            .filter(|item| {
+                item.time_deleted >= before
+                    && wanted.contains(&item.original_path().to_string_lossy().to_lowercase())
+            })
+            .map(TrashedItem::from)
+            .collect()),
+        Err(err) => {
+            tracing::warn!(error = %err, "deleted items could not be listed in the Recycle Bin");
+            Ok(Vec::new())
+        }
+    }
+}
+
+/// Restores items previously returned by [`trash_paths`].
+pub fn restore_trashed(items: &[TrashedItem]) -> Result<(), OpError> {
+    let items: Vec<trash::TrashItem> = items.iter().map(trash::TrashItem::from).collect();
+    trash::os_limited::restore_all(items).map_err(|err| OpError::Trash(err.to_string()))
+}
+
+/// Moves `source` to an exact target path, falling back to copy + delete across
+/// drives. Used by undo, which must restore the original name exactly.
+pub fn move_to(source: &Path, target: &Path) -> Result<(), OpError> {
+    if target == source {
+        return Ok(());
+    }
+    if target.exists() {
+        return Err(OpError::Io {
+            path: target.to_path_buf(),
+            source: io::Error::from(io::ErrorKind::AlreadyExists),
+        });
+    }
+    if source.is_dir() && target.starts_with(source) {
+        return Err(OpError::IntoItself(source.to_path_buf()));
+    }
+    if fs::rename(source, target).is_ok() {
+        return Ok(());
+    }
+    copy_recursive(source, target)?;
+    remove_any(source)
+}
+
 /// Returns `dir/name` if free, otherwise `dir/name (2)`, `dir/name (3)`, ...
 /// Extensions are preserved: `photo.png` becomes `photo (2).png`.
 #[must_use]
@@ -213,5 +312,28 @@ mod tests {
         let child = src.join("child");
         fs::create_dir_all(&child).expect("mkdir");
         assert!(matches!(move_into(&src, &child), Err(OpError::IntoItself(_))));
+    }
+
+    #[test]
+    fn move_to_restores_an_exact_path() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let source = dir.path().join("renamed.txt");
+        let target = dir.path().join("original.txt");
+        fs::write(&source, b"data").expect("write");
+        move_to(&source, &target).expect("move");
+        assert!(!source.exists());
+        assert_eq!(fs::read(&target).expect("read"), b"data");
+    }
+
+    #[test]
+    fn move_to_refuses_to_overwrite() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let source = dir.path().join("a.txt");
+        let target = dir.path().join("b.txt");
+        fs::write(&source, b"a").expect("write");
+        fs::write(&target, b"b").expect("write");
+        let err = move_to(&source, &target).expect_err("must refuse");
+        assert_eq!(err.io_error().map(io::Error::kind), Some(io::ErrorKind::AlreadyExists));
+        assert_eq!(fs::read(&target).expect("read"), b"b");
     }
 }

@@ -121,11 +121,61 @@ Results appear as you type and cover the current folder and everything inside it
 | `-old` | Excludes names that contain "old" (combine with other terms) |
 | `ext:pdf,docx` | Files with those extensions |
 | `size:>100mb` | Files larger than 100 MB (`<` for smaller, or an exact size) |
+| `>100mb` | Shorthand for the same size comparison (spaces are allowed) |
 | `type:folder` | Only folders (`type:file` for files only) |
+| `type:image` | Categories: image, video, audio, document, archive, code |
+| `modified:thisweek` | Changed in the last 7 days (`today`, `month`, `year`, `7d`) |
+| `tag:work` | Has every listed tag (`tag:work,urgent`) |
+| `untagged` | Has no tags at all (`tagged` for the opposite) |
+| `color:red` | Has that colour label (`color:none` for unlabelled) |
 
 Each result shows its folder under its name. Press **Esc** to leave search and return
 to the folder. Results are capped at 5,000 matches; narrow the query if you see the note
 "showing first 5,000 matches".
+
+## Tags and colour labels
+
+Select one or more items and choose **Tags and colour label** from the right-click menu.
+Pick one of the seven colour dots (or ∅ for none), type tags separated by commas, and
+press **Enter** or **Save**. The tags are applied to the whole selection.
+
+Tagged items show a small colour dot before the name and a tag badge such as `#work +1`.
+Tags are stored by path in `%APPDATA%\Vexlore\metadata.toml` and follow the file through
+Vexlore's rename, move and copy operations.
+
+## Smart folders
+
+**Smart folders** in the sidebar are saved searches. The starter set includes **Large
+files**, **Images this week** and **Untagged files**. Click one to run it; Vexlore shows the
+scope in the address bar and the query in the search box. **Esc** returns to the folder.
+
+Click **New smart folder** to save the current query. Give it a name and a query, press
+**Tab** to move between the fields, and **Enter** to save. The scope is the folder you are
+in when you create it (or your home folder from This PC). The small **x** beside a smart
+folder removes it.
+
+Useful queries:
+
+- `size:>100mb` or `>100 MB`
+- `type:image modified:thisweek`
+- `untagged type:file`
+- `tag:work color:red`
+- `ext:pdf,docx modified:month`
+
+## Undo
+
+Press **Ctrl + Z** (or use Undo in the background menu) to reverse the last file operation:
+
+| Operation | Undo |
+|-----------|------|
+| Rename | Restores the previous name |
+| Move / Cut + Paste | Moves the items back to where they came from |
+| Copy / Send to | Sends the new copies to the Recycle Bin |
+| Delete | Restores the items from the Recycle Bin to their original paths |
+
+Undo keeps the last 64 operations for the current session. If an item is locked or a
+restore would overwrite something, Vexlore explains the problem and leaves the operation
+on the undo stack so you can retry. Tags follow undo as well.
 
 ## Quick search from anywhere
 
@@ -147,6 +197,7 @@ Right-click a file, a folder, a selection, or empty space in the file list.
 | Open / Open with | Opens the item, or shows the Windows "Open with" picker |
 | Cut / Copy / Paste | The usual clipboard actions |
 | Rename / Delete | Same as the toolbar and F2 / Delete |
+| Tags and colour label | Opens the tag/colour editor for the selection |
 | Send to | Copies the selection to Desktop or Documents |
 | Compress to ZIP | Builds a ZIP beside the selection, never overwriting an existing one |
 | Checksums | SHA-256 and MD5 for a single file, with copy buttons |
@@ -206,6 +257,7 @@ large files to an external drive.
 | Ctrl + A | Select all |
 | Ctrl + C / Ctrl + X | Copy / cut the selection |
 | Ctrl + V | Paste into the current folder |
+| Ctrl + Z | Undo the last rename, move, copy or delete |
 | Ctrl + Shift + N | New folder (starts renaming it) |
 | Ctrl + Shift + C | Copy the full path of the selected item(s) |
 | Ctrl + Shift + 1–6 | Switch view mode (Details, List, Small, Medium, Large, Tiles) |
@@ -271,7 +323,8 @@ Common messages:
 
 | What | Where |
 |------|-------|
-| Settings | `%APPDATA%\Vexlore\settings.toml` (includes pinned folders and the last terminal shell) |
+| Settings | `%APPDATA%\Vexlore\settings.toml` (includes pinned folders, smart folders and the last terminal shell) |
+| File tags | `%APPDATA%\Vexlore\metadata.toml` |
 | Logs | `%LOCALAPPDATA%\Vexlore\logs\` |
 | Crash reports | `%LOCALAPPDATA%\Vexlore\crashes\` |
 

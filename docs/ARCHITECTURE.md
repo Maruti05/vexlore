@@ -204,6 +204,31 @@ a 3 px rounded bar under each drive, with the used percentage beside the name an
 showing exact free/total sizes. The bar is blue normally, amber above 80% and red above
 92%, matching Explorer's warning behaviour.
 
+### Tags and smart folders
+
+`vexlore-core::tags` defines `ColorLabel`, `TagInfo` and `TagIndex` (a path-keyed
+`BTreeMap`). The app loads it from `%APPDATA%\Vexlore\metadata.toml` through
+`app::metadata`; changes clone the index behind an `Arc`, persist on a background thread
+and notify. Rename/move call `TagIndex::move_subtree`, copy/send-to use
+`copy_subtree`, and an undone copy drops the new records. Rows and tiles read the same
+`Arc<TagIndex>` to draw the colour dot and `#tag +n` badge.
+
+`Query` grew tag/colour/date predicates and category shortcuts. The search worker receives
+the `Arc<TagIndex>` inside `SearchRequest` and calls `Query::matches_in`, so `untagged`,
+`tag:work` and `color:red` are filtered during the walk instead of post-filtering a capped
+result set. Smart folders are `{ name, query, scope }` in settings; the sidebar runs the
+query from its scope (or home), reusing the streaming search and marking the active row.
+
+### Undo
+
+`explorer/undo.rs` keeps up to 64 `UndoAction`s in memory: rename, move pairs, copied paths
+and deleted `TrashedItem`s. Successful operations record an entry from their `run_op`
+completion closure. `Ctrl+Z` pops it and runs the inverse on the background executor;
+failures are reported and the entry is pushed back. Delete uses
+`vexlore_fs::ops::trash_paths`, which lists the Recycle Bin right after deleting to capture
+the platform identifiers, and `restore_trashed` puts the files back at their original
+paths. Tag records are moved back or dropped in the same step.
+
 ### Settings
 
 `settings::load()` runs once at start. Changes (hidden files, sort, group, view, theme,

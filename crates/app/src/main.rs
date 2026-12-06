@@ -13,6 +13,7 @@
 mod assets;
 mod diagnostics;
 mod explorer;
+mod metadata;
 mod settings;
 mod state;
 mod theme;

@@ -74,6 +74,12 @@ says so, and the back button still works.
     glass off entirely from Settings, which also makes every panel opaque.
 13. **Drive statistics are best-effort.** `sysinfo` runs on the device poll; a volume that
     cannot be queried simply has no usage bar, and the rest of the sidebar keeps working.
+14. **Tag metadata never blocks browsing.** A corrupt or unreadable `metadata.toml` logs a
+    warning and starts with no tags; saving happens on a background thread and only logs a
+    warning on failure.
+15. **Undo is retryable.** If an inverse operation fails (locked file, restore collision),
+    Vexlore reports why and keeps the entry on the stack; no partial state is hidden. A
+    failed copy-undo leaves the copies in place and reports the Recycle Bin error.
 
 ## Panics
 

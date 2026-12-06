@@ -21,6 +21,8 @@ Status follows the phases in the PRD (§3.1). Items marked ✅ are in version 0.
 - ✅ Sort and group menus (name, date, type, size); pinned group headings
 - ✅ Per-file-type badges, upgraded to official full-colour brand logos with badge fallback
 - ✅ In-place rename with the current name selected (Windows-style)
+- ✅ File tags, colour labels and smart folders (saved queries)
+- ✅ Undo stack for rename, move, copy and delete (Ctrl + Z, Recycle Bin restore)
 - ✅ Built-in terminal pane (PowerShell, CMD, WSL, Git Bash)
 - ✅ SHA-256/MD5 checksums and verify-copy after a paste
 - ✅ Delete confirmation dialog

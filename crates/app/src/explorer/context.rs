@@ -56,6 +56,7 @@ pub(super) enum Action {
     Paste,
     Rename,
     Delete,
+    Tags,
     SendToDesktop,
     SendToDocuments,
     Compress,
@@ -71,6 +72,7 @@ pub(super) enum Action {
     ToggleTerminal,
     ExternalTerminal,
     ToggleSendTo,
+    Undo,
 }
 
 impl Explorer {
@@ -156,6 +158,7 @@ impl Explorer {
             Action::Paste => self.paste(cx),
             Action::Rename => self.rename_selected(cx),
             Action::Delete => self.delete_selected(cx),
+            Action::Tags => self.open_tag_dialog(cx),
             Action::SendToDesktop => self.send_to(dirs::desktop_dir(), cx),
             Action::SendToDocuments => self.send_to(dirs::document_dir(), cx),
             Action::Compress => self.compress_selection(cx),
@@ -180,6 +183,7 @@ impl Explorer {
             Action::ToggleTerminal => self.toggle_terminal(cx),
             Action::ExternalTerminal => self.open_terminal_here(),
             Action::ToggleSendTo => {}
+            Action::Undo => self.undo(cx),
         }
         cx.notify();
     }
@@ -236,7 +240,6 @@ impl Explorer {
         if paths.is_empty() {
             return;
         }
-        let count = paths.len();
         let label = target.file_name().map_or_else(
             || target.display().to_string(),
             |name| name.to_string_lossy().into_owned(),
@@ -244,13 +247,24 @@ impl Explorer {
         Self::run_op(
             "Send to",
             move || {
+                let mut created = Vec::new();
                 for path in &paths {
-                    ops::copy_into(path, &target)?;
+                    let target = ops::copy_into(path, &target)?;
+                    created.push((path.clone(), target));
                 }
-                Ok(count)
+                Ok(created)
             },
-            move |this, copied, _| {
-                this.status = Some(format!("Sent {copied} item(s) to {label}"));
+            move |this, created, cx| {
+                if created.is_empty() {
+                    return;
+                }
+                let mut new_paths = Vec::with_capacity(created.len());
+                for (source, target) in &created {
+                    this.duplicate_tags(source, target, cx);
+                    new_paths.push(target.clone());
+                }
+                this.record_undo(super::undo::UndoAction::Copy { created: new_paths });
+                this.status = Some(format!("Sent {} item(s) to {label}", created.len()));
             },
             cx,
         );
@@ -314,8 +328,8 @@ impl Explorer {
         let width = f32::from(viewport.width);
 
         let rows = match menu.target {
-            Target::Selection => 18.,
-            Target::Background => 10.,
+            Target::Selection => 19.,
+            Target::Background => 12.,
         };
         let height = rows * ITEM_H + 16.;
         let x = menu.x.clamp(8., (width - PANEL_W - 8.).max(8.));
@@ -534,6 +548,17 @@ impl Explorer {
                     Action::Delete,
                     cx,
                 ));
+                items.push(Self::action_item(
+                    p,
+                    "ctx-tags",
+                    "tag",
+                    "Tags and colour label",
+                    None,
+                    has_selection,
+                    false,
+                    Action::Tags,
+                    cx,
+                ));
                 items.push(separator(p));
                 items.push(Self::action_item(
                     p,
@@ -626,6 +651,18 @@ impl Explorer {
                 ));
             }
             Target::Background => {
+                items.push(Self::action_item(
+                    p,
+                    "ctx-undo",
+                    "refresh-cw",
+                    "Undo",
+                    Some("Ctrl+Z"),
+                    self.can_undo(),
+                    false,
+                    Action::Undo,
+                    cx,
+                ));
+                items.push(separator(p));
                 items.push(Self::action_item(
                     p,
                     "ctx-new",

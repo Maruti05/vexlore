@@ -17,6 +17,12 @@ It is built on [GPUI](https://www.gpui.rs/), the GPU-accelerated UI framework fr
   rounded panels floating over it. Light and dark glass themes, one click apart.
 - A Settings page for theme, acrylic blur, frost strength, hidden files, default view and
   the terminal shell; changes apply live and save automatically.
+- File tags and colour labels, stored per path and shown beside the file name. A right-click
+  editor applies them to the whole selection.
+- Smart folders: saved queries such as `size:>100mb`, `type:image modified:thisweek` or
+  `untagged`, with a sidebar list and a small editor.
+- Undo with **Ctrl + Z** for rename, move, copy and delete (deletes are restored from the
+  Recycle Bin).
 - Thin drive-usage bars in the sidebar (blue, with amber/red warnings as a disk fills).
 - Responsive layout: the search box, address bar and sidebar resize with the window using
   a short eased animation, the sidebar folds away on narrow windows, and Details columns

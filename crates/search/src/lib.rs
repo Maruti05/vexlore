@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use vexlore_core::{Entry, Query};
+use vexlore_core::{Entry, Query, TagIndex};
 use walkdir::WalkDir;
 
 /// Number of matches sent per batch.
@@ -25,6 +25,8 @@ pub struct SearchRequest {
     pub root: PathBuf,
     pub query: Query,
     pub include_hidden: bool,
+    /// Tags and colour labels used by `tag:` and `color:` queries.
+    pub tags: Arc<TagIndex>,
     /// Stop after this many matches and mark the result as truncated.
     pub limit: usize,
 }
@@ -114,7 +116,7 @@ fn run(request: &SearchRequest, cancel: &AtomicBool, tx: &Sender<SearchEvent>) {
             continue;
         };
         let entry = vexlore_fs::build_entry(dir_entry.path().to_path_buf(), name, &metadata);
-        if !request.query.matches(&entry) {
+        if !request.query.matches_in(&entry, &request.tags) {
             continue;
         }
         batch.push(entry);
@@ -173,6 +175,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             query: Query::parse("report"),
             include_hidden: false,
+            tags: Arc::new(TagIndex::default()),
             limit: 100,
         });
         let (found, truncated) = collect(&handle);
@@ -191,6 +194,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             query: Query::parse("log"),
             include_hidden: false,
+            tags: Arc::new(TagIndex::default()),
             limit: 3,
         });
         let (found, truncated) = collect(&handle);
@@ -207,6 +211,7 @@ mod tests {
             root: dir.path().to_path_buf(),
             query: Query::parse("config"),
             include_hidden: false,
+            tags: Arc::new(TagIndex::default()),
             limit: 100,
         });
         let (found, _) = collect(&handle);

@@ -13,7 +13,10 @@ mod context;
 mod dialogs;
 mod quick;
 mod settings_page;
+mod smart;
+mod tags;
 mod terminal;
+mod undo;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -29,7 +32,7 @@ use gpui::{
     linear_color_stop, linear_gradient, px, rgba,
 };
 use vexlore_core::error::{Severity, UserError, describe_io_error};
-use vexlore_core::{Entry, GroupBy, Query, SortKey, SortSpec};
+use vexlore_core::{Entry, GroupBy, Query, SortKey, SortSpec, TagIndex};
 use vexlore_fs::DriveSpace;
 use vexlore_fs::ops::{self, OpError};
 use vexlore_fs::places::{QuickLink, quick_access};
@@ -37,7 +40,7 @@ use vexlore_fs::shell;
 use vexlore_search::{SearchEvent, SearchHandle, SearchRequest};
 
 use self::content::Layout;
-use crate::settings::{self, ColumnWidths, Settings, ShellKind, ThemeMode, ViewMode};
+use crate::settings::{self, ColumnWidths, Settings, ShellKind, SmartFolder, ThemeMode, ViewMode};
 use crate::state::{ExplorerState, Location};
 use crate::theme::{self, Palette};
 
@@ -131,6 +134,13 @@ struct ActiveSearch {
     handle: SearchHandle,
 }
 
+/// What a paste actually produced, so undo and verify-copy can use exact paths.
+struct PasteOutcome {
+    moved: Vec<(PathBuf, PathBuf)>,
+    copied: Vec<(PathBuf, PathBuf)>,
+    verify: Vec<dialogs::CopyPair>,
+}
+
 #[allow(clippy::struct_excessive_bools)]
 pub struct Explorer {
     pub focus: FocusHandle,
@@ -200,6 +210,13 @@ pub struct Explorer {
     settings_open: bool,
     /// Capacity bars for the sidebar drives, keyed by upper-case letter.
     drive_space: HashMap<char, DriveSpace>,
+    /// Tags and colour labels, shared with the search worker.
+    tags: Arc<TagIndex>,
+    tag_dialog: Option<tags::TagDialog>,
+    smart_folders: Vec<SmartFolder>,
+    smart_dialog: Option<smart::SmartDialog>,
+    active_smart: Option<usize>,
+    undo_stack: Vec<undo::UndoAction>,
 }
 
 impl Explorer {
@@ -268,6 +285,12 @@ impl Explorer {
             applied_glass: None,
             settings_open: false,
             drive_space: HashMap::new(),
+            tags: Arc::new(crate::metadata::load()),
+            tag_dialog: None,
+            smart_folders: settings.smart_folders.clone(),
+            smart_dialog: None,
+            active_smart: None,
+            undo_stack: Vec::new(),
         };
         let start = start.filter(|path| path.is_dir()).map_or(Location::ThisPc, Location::Folder);
         this.navigate(start, true, cx);
@@ -378,6 +401,7 @@ impl Explorer {
     // ----- navigation -------------------------------------------------------
 
     fn navigate(&mut self, target: Location, record_history: bool, cx: &mut Context<Self>) {
+        self.active_smart = None;
         self.cancel_search();
         self.close_input();
         self.state.clear_search();
@@ -694,6 +718,7 @@ impl Explorer {
             terminal_shell: self.terminal_shell,
             glass: self.glass,
             glass_opacity: self.glass_opacity,
+            smart_folders: self.smart_folders.clone(),
         };
         cx.background_executor()
             .spawn(async move {
@@ -780,6 +805,7 @@ impl Explorer {
             None => {}
         }
         self.buffer_selected = false;
+        self.active_smart = None;
         self.input = Some(Input::Search);
         cx.notify();
     }
@@ -831,10 +857,18 @@ impl Explorer {
                 let unchanged =
                     path.file_name().is_some_and(|n| n.to_string_lossy() == text.as_str());
                 if !unchanged && !text.is_empty() {
+                    let original = path.clone();
                     Self::run_op(
                         "Rename",
                         move || ops::rename(&path, &text),
-                        |this, new_path, _| this.pending_select = Some(new_path),
+                        move |this, new_path, cx| {
+                            this.record_undo(undo::UndoAction::Rename {
+                                from: original.clone(),
+                                to: new_path.clone(),
+                            });
+                            this.relocate_tags(&original, &new_path, cx);
+                            this.pending_select = Some(new_path);
+                        },
                         cx,
                     );
                 }
@@ -857,6 +891,7 @@ impl Explorer {
         self.close_input();
         self.state.clear_search();
         self.state.clear_selection();
+        self.active_smart = None;
         cx.notify();
     }
 
@@ -868,12 +903,13 @@ impl Explorer {
     }
 
     fn run_search(&mut self, cx: &mut Context<Self>) {
-        self.cancel_search();
-        self.state.clear_search();
-        self.state.clear_selection();
-        self.state.search_truncated = false;
+        self.active_smart = None;
         let query = Query::parse(&self.buffer);
         if query.is_empty() {
+            self.cancel_search();
+            self.state.clear_search();
+            self.state.clear_selection();
+            self.state.search_truncated = false;
             return;
         }
         let Location::Folder(root) = self.state.location.clone() else {
@@ -884,6 +920,19 @@ impl Explorer {
             ));
             return;
         };
+        self.start_search_at(root, query, cx);
+    }
+
+    /// Starts a recursive search from `root` with an already parsed query. Used
+    /// by the search box and by smart folders.
+    fn start_search_at(&mut self, root: PathBuf, query: Query, cx: &mut Context<Self>) {
+        self.cancel_search();
+        self.state.clear_search();
+        self.state.clear_selection();
+        self.state.search_truncated = false;
+        if query.is_empty() {
+            return;
+        }
         self.state.search_mode = true;
         self.search_seq += 1;
         let id = self.search_seq;
@@ -891,6 +940,7 @@ impl Explorer {
             root,
             query,
             include_hidden: self.state.show_hidden,
+            tags: Arc::clone(&self.tags),
             limit: SEARCH_LIMIT,
         });
         self.search = Some(ActiveSearch { id, handle });
@@ -1007,13 +1057,11 @@ impl Explorer {
         let count = paths.len();
         Self::run_op(
             "Delete",
-            move || {
-                for path in &paths {
-                    ops::move_to_trash(path)?;
+            move || vexlore_fs::trash_paths(&paths),
+            move |this, items, _| {
+                if !items.is_empty() {
+                    this.record_undo(undo::UndoAction::Delete { items });
                 }
-                Ok(count)
-            },
-            |this, count, _| {
                 this.status = Some(format!("Deleted {count} item(s)"));
             },
             cx,
@@ -1047,26 +1095,49 @@ impl Explorer {
         Self::run_op(
             "Paste",
             move || {
-                let mut pairs = Vec::new();
+                let mut outcome =
+                    PasteOutcome { moved: Vec::new(), copied: Vec::new(), verify: Vec::new() };
                 for path in &paths {
                     if cut {
-                        ops::move_into(path, &dest)?;
+                        let target = ops::move_into(path, &dest)?;
+                        outcome.moved.push((path.clone(), target));
                     } else {
                         let target = ops::copy_into(path, &dest)?;
                         if path.is_file() {
-                            pairs.push(dialogs::CopyPair { source: path.clone(), dest: target });
+                            outcome.verify.push(dialogs::CopyPair {
+                                source: path.clone(),
+                                dest: target.clone(),
+                            });
                         }
+                        outcome.copied.push((path.clone(), target));
                     }
                 }
-                Ok((paths.len(), pairs))
+                Ok(outcome)
             },
-            move |this, (count, pairs), _| {
+            move |this, outcome, cx| {
                 if cut {
                     this.clipboard = None;
-                } else if !pairs.is_empty() {
-                    this.last_copy = Some(pairs);
+                    if !outcome.moved.is_empty() {
+                        for (from, to) in &outcome.moved {
+                            this.relocate_tags(from, to, cx);
+                        }
+                        this.record_undo(undo::UndoAction::Move { pairs: outcome.moved.clone() });
+                    }
+                    this.status = Some(format!("Pasted {} item(s)", outcome.moved.len()));
+                } else {
+                    let mut created = Vec::with_capacity(outcome.copied.len());
+                    for (from, to) in &outcome.copied {
+                        this.duplicate_tags(from, to, cx);
+                        created.push(to.clone());
+                    }
+                    if !created.is_empty() {
+                        this.record_undo(undo::UndoAction::Copy { created });
+                    }
+                    if !outcome.verify.is_empty() {
+                        this.last_copy = Some(outcome.verify);
+                    }
+                    this.status = Some(format!("Pasted {} item(s)", outcome.copied.len()));
                 }
-                this.status = Some(format!("Pasted {count} item(s)"));
             },
             cx,
         );
@@ -1160,6 +1231,16 @@ impl Explorer {
             if key == "escape" || (ctrl && matches!(key, "," | "comma")) {
                 self.close_settings(cx);
             }
+            return;
+        }
+
+        if self.tag_dialog.is_some() {
+            self.tag_dialog_key(key, ctrl || mods.platform, typed, cx);
+            return;
+        }
+
+        if self.smart_dialog.is_some() {
+            self.smart_dialog_key(key, ctrl || mods.platform, typed, cx);
             return;
         }
 
@@ -1298,6 +1379,10 @@ impl Explorer {
             }
             ("v", true, false, false) => {
                 self.paste(cx);
+                true
+            }
+            ("z", true, false, false) => {
+                self.undo(cx);
                 true
             }
             ("n", true, true, false) => {
@@ -1504,6 +1589,8 @@ impl Render for Explorer {
             .children(self.render_verify_dialog(p, cx))
             .children(self.render_quick_search(p, window, cx))
             .children(self.render_settings(p, cx))
+            .children(self.render_tag_dialog(p, cx))
+            .children(self.render_smart_dialog(p, cx))
     }
 }
 

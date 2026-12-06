@@ -24,6 +24,16 @@ All notable changes are documented here. The format follows
   and save automatically.
 - Thin per-drive storage bars in the sidebar with the used percentage; blue normally,
   amber above 80% and red above 92%.
+- File tags and colour labels with a right-click editor, applied to the whole selection and
+  shown as a colour dot and tag badge in Details and the icon views. Stored per path in
+  `%APPDATA%\Vexlore\metadata.toml` and moved with rename/move/copy.
+- Smart folders: saved queries in the sidebar with an editor and three starter examples
+  (Large files, Images this week, Untagged files). Queries now also support size shorthand
+  (`>100mb`), `type:image` and other categories, `modified:thisweek`, `tag:work`, `untagged`
+  and `color:red`.
+- Undo stack with **Ctrl + Z** for rename, move, copy and delete. Deletes carry their
+  Recycle Bin identifiers so they are restored to the original path; undoing a copy sends
+  the new copies to the Recycle Bin. The background menu also exposes Undo.
 - Official full-colour brand logos for file types (Python, Rust, Java, Dart/Flutter,
   TypeScript, React, Go, C/C++, HTML/CSS, Markdown, PDF, Office, images, media, archives and
   more), from Material Icon Theme (MIT). Types without a logo keep a coloured badge.

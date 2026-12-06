@@ -28,6 +28,9 @@ A change must pass all of them before it can merge.
 | Change the quick-search overlay or global hotkey | `crates/app/src/explorer/quick.rs` |
 | Change the terminal pane or shell choices | `crates/app/src/explorer/terminal.rs` + `settings.rs` |
 | Change checksum or verify-copy dialogs | `crates/app/src/explorer/dialogs.rs` + `crates/fs/src/hash.rs` |
+| Add or change a tag/colour label | `crates/core/src/tags.rs` + `crates/app/src/metadata.rs` + `explorer/tags.rs` |
+| Add a smart-folder query operator | `crates/core/src/query.rs` (tests live there too) |
+| Add or change undo behaviour | `crates/app/src/explorer/undo.rs` + `crates/fs/src/ops.rs` |
 | Change ZIP compression | `crates/fs/src/archive.rs` |
 | Change a shell verb (Open with, Share, Properties) | `crates/fs/src/shell.rs` |
 | Add a rule about navigation history or selection | `crates/app/src/state.rs` (testable, no GPUI) |

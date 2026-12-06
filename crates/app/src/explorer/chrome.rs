@@ -15,7 +15,7 @@ use vexlore_fs::DriveSpace;
 
 use super::content::Layout;
 use super::{Column, Explorer, Input, Menu, MenuAction};
-use crate::settings::{ThemeMode, ViewMode};
+use crate::settings::{SmartFolder, ThemeMode, ViewMode};
 use crate::state::Location;
 use crate::theme::Palette;
 use crate::ui::{
@@ -502,6 +502,11 @@ impl Explorer {
                 ));
             }
         }
+        sidebar = sidebar.child(section_or_divider(p, "Smart folders", narrow));
+        for (index, folder) in self.smart_folders.iter().enumerate() {
+            sidebar = sidebar.child(self.smart_item(p, index, folder, narrow, cx));
+        }
+        sidebar = sidebar.child(self.new_smart_item(p, narrow, cx));
         sidebar = sidebar.child(section_or_divider(p, "Devices", narrow)).child(self.sidebar_item(
             p,
             ("this-pc", 0),
@@ -580,6 +585,92 @@ impl Explorer {
             row = row.child(usage_bar(p, space, self.sidebar_width));
         }
         row
+    }
+
+    fn smart_item(
+        &self,
+        p: Palette,
+        index: usize,
+        folder: &SmartFolder,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let active = self.is_smart_active(index);
+        div()
+            .id(("smart", index))
+            .flex()
+            .items_center()
+            .gap_3()
+            .h(px(32.))
+            .px_3()
+            .rounded_md()
+            .cursor_pointer()
+            .when(active, |d| d.bg(rgba(p.selected)))
+            .hover(|style| style.bg(rgba(p.hover)))
+            .tooltip(crate::ui::tip(p, &format!("Smart folder: {}", folder.name)))
+            .child(icon("search", if active { p.accent } else { p.icon }, 16.))
+            .when(!narrow, |d| {
+                d.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_xs()
+                        .child(folder.name.clone()),
+                )
+                .child(
+                    div()
+                        .id(("smart-del", index))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .w(px(18.))
+                        .h(px(18.))
+                        .rounded_sm()
+                        .cursor_pointer()
+                        .hover(|style| style.bg(rgba(p.hover)))
+                        .child(icon("x", p.text_dim, 11.))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.delete_smart_folder(index, cx);
+                        })),
+                )
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.open_smart_folder(index, cx);
+            }))
+    }
+
+    #[allow(clippy::unused_self)]
+    fn new_smart_item(
+        &self,
+        p: Palette,
+        narrow: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        div()
+            .id("smart-new")
+            .flex()
+            .items_center()
+            .gap_3()
+            .h(px(30.))
+            .px_3()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(|style| style.bg(rgba(p.hover)))
+            .tooltip(crate::ui::tip(p, "New smart folder"))
+            .child(icon("folder-plus", p.text_dim, 15.))
+            .when(!narrow, |d| {
+                d.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba(p.text_muted))
+                        .whitespace_nowrap()
+                        .child("New smart folder"),
+                )
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_smart_dialog(cx)))
     }
 
     fn settings_item(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {

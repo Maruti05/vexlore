@@ -67,7 +67,7 @@ If a shell is missing, choosing it shows a calm message and the other shells kee
 ## 6. Run the tests
 
 ```powershell
-cargo test --workspace          # 61 unit and integration tests, no GUI needed
+cargo test --workspace          # 84 unit and integration tests, no GUI needed
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets
 ```
